@@ -10,41 +10,23 @@
   <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
   <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
   <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
-  <!-- Firebase SDK (Cloud Firestore 실시간 연동) -->
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
   <style>
     body {
       font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Segoe UI", "Malgun Gothic", sans-serif;
       -webkit-font-smoothing: antialiased;
-      -moz-osx-font-smoothing: grayscale;
       letter-spacing: -0.01em;
     }
-    .num {
-      font-variant-numeric: tabular-nums;
-      letter-spacing: -0.02em;
-    }
-    @keyframes fadeIn {
-      from { opacity: 0; transform: translateY(2px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
+    .num { font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: translateY(0); } }
     .animate-fade-in { animation: fadeIn 0.18s ease-out forwards; }
-
-    /* 신규 업로드 반투명 노란 형광펜 */
-    .new-highlight {
-      background-color: rgba(255, 242, 0, 0.34);
-    }
-    .new-highlight:hover {
-      background-color: rgba(255, 242, 0, 0.48);
-    }
-
-    /* 슬림 스크롤바 */
+    .new-highlight { background-color: rgba(255, 242, 0, 0.34); }
+    .new-highlight:hover { background-color: rgba(255, 242, 0, 0.48); }
     ::-webkit-scrollbar { width: 7px; height: 7px; }
     ::-webkit-scrollbar-track { background: #f1f5f9; }
     ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; border: 2px solid #f1f5f9; }
     ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
-
-    /* 아이폰 Safe Area 대응 */
     .safe-top { padding-top: env(safe-area-inset-top); }
     .safe-bottom { padding-bottom: max(0.5rem, env(safe-area-inset-bottom)); }
   </style>
@@ -56,26 +38,27 @@
     const { useState, useMemo, useEffect, useRef } = React;
 
     // =========================================================================
-    // ★ [필수] Firebase 설정값 입력 (기존 budget-dashboard / dal2sil-dashboard에서 복사)
+    // ★ 아래 const firebaseConfig = { ... }; 부분을 새 Firebase에서 복사한 내용으로 덮어쓰세요
     // =========================================================================
-    const FIREBASE_CONFIG = {
-      apiKey: "AIzaSyDNodCEANyEMsO8C5wCE0ES7iFZk0OPNhA",
-      authDomain: "dal2sil-db.firebaseapp.com",
-      projectId: "dal2sil-db",
-      storageBucket: "dal2sil-db.firebasestorage.app",
-      messagingSenderId: "1064972750915",
-      appId: "1:1064972750915:web:08072533df7408d28844f6"
+    const firebaseConfig = {
+      apiKey: "AIzaSyCPf6m2SYpV3UC6FBDf3usDvc43n1RbvRQ",
+  authDomain: "dal2sil-budget.firebaseapp.com",
+  projectId: "dal2sil-budget",
+  storageBucket: "dal2sil-budget.firebasestorage.app",
+  messagingSenderId: "445090230887",
+  appId: "1:445090230887:web:751a65d5f8910954cd1ac2"
     };
+    // =========================================================================
 
-    // 기존 대시보드 데이터와 겹치지 않는 예산관리 전용 저장 경로
     const FIRESTORE_COLLECTION = "dal2sil_budget";
     const FIRESTORE_DOC_ID = "main_state";
 
     const isFirebaseConfigured = Boolean(
-      FIREBASE_CONFIG.apiKey &&
-      FIREBASE_CONFIG.projectId &&
-      !FIREBASE_CONFIG.apiKey.includes("여기에_") &&
-      !FIREBASE_CONFIG.projectId.includes("여기에_")
+      firebaseConfig &&
+      firebaseConfig.apiKey &&
+      firebaseConfig.projectId &&
+      !String(firebaseConfig.apiKey).includes("여기에_") &&
+      !String(firebaseConfig.projectId).includes("여기에_")
     );
 
     let firestoreDb = null;
@@ -84,20 +67,13 @@
       try {
         const app = window.firebase.apps.length
           ? window.firebase.app()
-          : window.firebase.initializeApp(FIREBASE_CONFIG);
+          : window.firebase.initializeApp(firebaseConfig);
         firestoreDb = app.firestore();
-        // 아이폰 Safari WebChannel 지연/차단 방지용 Long Polling 강제 활성화
-        try {
-          firestoreDb.settings({ experimentalForceLongPolling: true });
-        } catch (settingsErr) {
-          console.warn("Firestore settings warning:", settingsErr);
-        }
       } catch (err) {
         firebaseInitError = err?.message || "Firebase 초기화 오류";
       }
     }
 
-    // 초기 예산계획 데이터
     const INITIAL_BUDGET = [
       { id: 'b1', category: '인건비', item: '총괄', detail: '사업 총괄', b2026: 6000000, b2027: 6000000 },
       { id: 'b2', category: '인건비', item: '관리자', detail: '운영 관리', b2026: 9000000, b2027: 9000000 },
@@ -111,131 +87,92 @@
       { id: 'b10', category: '경비', item: '홍보비', detail: '상시', b2026: 1200000, b2027: 1200000 },
       { id: 'b11', category: '경비', item: '홍보비', detail: '기획', b2026: 10000000, b2027: 0 },
       { id: 'b12', category: '경비', item: '유지 관리비', detail: '공간 운영비용', b2026: 19200000, b2027: 19200000 },
-      { id: 'b13', category: '경비', item: '기타경비', detail: '관련 경비', b2026: 1464000, b2027: 1464000 },
+      { id: 'b13', category: '경비', item: '기타경비', detail: '관련 경비', b2026: 1464000, b2027: 1464000 }
     ];
 
-    // 초기 사용내역 원본 (1~119번)
-    const RAW_INITIAL_TX = [
-      { id: 1, date: '2026-02-13', category: '입금', desc: '사업비', vendor: '', amount: 115472000, type: 'income', method: '', note: '사업비 입금' },
-      { id: 2, date: '2026-03-21', category: '입금', desc: '이자', vendor: '', amount: 9649, type: 'income', method: '', note: '이자' },
-      { id: 3, date: '2026-03-25', category: '인건비', desc: '인건비 2603', vendor: '㈜블랭크', amount: 2200000, type: 'expense', method: '계좌이체', note: '1회차(26년 3월)' },
-      { id: 4, date: '2026-03-30', category: '외주비', desc: '용역비 2603', vendor: '덕유산 고라니들', amount: 2200000, type: 'expense', method: '계좌이체', note: '1회차(26년 3월)' },
-      { id: 5, date: '2026-03-30', category: '경비 - 브랜드 개발비', desc: '브랜드 개발비 선금', vendor: '씨클레프', amount: 3300000, type: 'expense', method: '계좌이체', note: '선금 50%' },
-      { id: 6, date: '2026-04-30', category: '경비 - 유지 관리비', desc: '전기요금', vendor: '한전', amount: 116530, type: 'expense', method: '계좌이체', note: '' },
-      { id: 7, date: '2026-04-30', category: '경비 - 유지 관리비', desc: '전기요금', vendor: '한전', amount: 102210, type: 'expense', method: '계좌이체', note: '' },
-      { id: 8, date: '2026-04-30', category: '경비 - 유지 관리비', desc: '전기요금', vendor: '한전', amount: 108190, type: 'expense', method: '계좌이체', note: '' },
-      { id: 9, date: '2026-04-30', category: '경비 - 유지 관리비', desc: '전기요금', vendor: '한전', amount: 118150, type: 'expense', method: '계좌이체', note: '' },
-      { id: 10, date: '2026-04-30', category: '경비 - 유지 관리비', desc: '수도요금', vendor: '거창군', amount: 1880, type: 'expense', method: '계좌이체', note: '' },
-      { id: 11, date: '2026-04-30', category: '경비 - 유지 관리비', desc: '수도요금', vendor: '거창군', amount: 1880, type: 'expense', method: '계좌이체', note: '' },
-      { id: 12, date: '2026-04-30', category: '경비 - 유지 관리비', desc: '수도요금', vendor: '거창군', amount: 1880, type: 'expense', method: '계좌이체', note: '' },
-      { id: 13, date: '2026-04-30', category: '경비 - 유지 관리비', desc: '수도요금', vendor: '거창군', amount: 900, type: 'expense', method: '계좌이체', note: '' },
-      { id: 14, date: '2026-05-01', category: '경비 - 유지 관리비', desc: '현장관리', vendor: '주식회사 부농', amount: 53000, type: 'expense', method: '체크카드', note: '' },
-      { id: 15, date: '2026-05-02', category: '경비 - 유지 관리비', desc: '현장관리', vendor: '위천제일벽돌', amount: 44000, type: 'expense', method: '체크카드', note: '' },
-      { id: 16, date: '2026-05-06', category: '경비 - 유지 관리비', desc: '관리용품', vendor: '쿠팡', amount: 71800, type: 'expense', method: '체크카드', note: '' },
-      { id: 17, date: '2026-05-11', category: '경비 - 유지 관리비', desc: '관리용품', vendor: '쿠팡', amount: 272900, type: 'expense', method: '체크카드', note: '' },
-      { id: 18, date: '2026-05-18', category: '외주비', desc: '용역비 2604', vendor: '덕유산 고라니들', amount: 2000000, type: 'expense', method: '계좌이체', note: '2회차(26년 4월)' },
-      { id: 19, date: '2026-05-29', category: '경비 - 유지 관리비', desc: '관리용품', vendor: '네이버', amount: 609500, type: 'expense', method: '체크카드', note: '' },
-      { id: 20, date: '2026-05-29', category: '경비 - 유지 관리비', desc: '관리용품', vendor: '네이버', amount: 347600, type: 'expense', method: '체크카드', note: '' },
-      { id: 21, date: '2026-05-29', category: '경비 - 유지 관리비', desc: '수도요금', vendor: '거창군', amount: 900, type: 'expense', method: '계좌이체', note: '' },
-      { id: 22, date: '2026-05-29', category: '경비 - 유지 관리비', desc: '수도요금', vendor: '거창군', amount: 1880, type: 'expense', method: '계좌이체', note: '' },
-      { id: 23, date: '2026-05-29', category: '경비 - 유지 관리비', desc: '수도요금', vendor: '거창군', amount: 1880, type: 'expense', method: '계좌이체', note: '' },
-      { id: 24, date: '2026-05-29', category: '경비 - 유지 관리비', desc: '수도요금', vendor: '거창군', amount: 1880, type: 'expense', method: '계좌이체', note: '' },
-      { id: 25, date: '2026-06-09', category: '경비 - 유지 관리비', desc: '전기요금', vendor: '한전', amount: 172520, type: 'expense', method: '계좌이체', note: '' },
-      { id: 26, date: '2026-06-09', category: '경비 - 유지 관리비', desc: '전기요금', vendor: '한전', amount: 195760, type: 'expense', method: '계좌이체', note: '' },
-      { id: 27, date: '2026-06-09', category: '외주비', desc: '용역비 2604', vendor: '덕유산 고라니들', amount: 200000, type: 'expense', method: '계좌이체', note: '2회차 부가세' },
-      { id: 28, date: '2026-06-09', category: '외주비', desc: '용역비 2605', vendor: '덕유산 고라니들', amount: 2200000, type: 'expense', method: '계좌이체', note: '3회차(26년 5월)' },
-      { id: 29, date: '2026-06-12', category: '경비 - 유지 관리비', desc: '관리용품', vendor: '쿠팡', amount: 286380, type: 'expense', method: '체크카드', note: '' },
-      { id: 30, date: '2026-06-15', category: '경비 - 유지 관리비', desc: '전기요금', vendor: '한전', amount: 166370, type: 'expense', method: '계좌이체', note: '' },
-      { id: 31, date: '2026-06-15', category: '경비 - 유지 관리비', desc: '전기요금', vendor: '한전', amount: 142000, type: 'expense', method: '계좌이체', note: '' },
-      { id: 32, date: '2026-06-15', category: '경비 - 유지 관리비', desc: '수도요금', vendor: '거창군', amount: 4830, type: 'expense', method: '계좌이체', note: '' },
-      { id: 33, date: '2026-06-15', category: '경비 - 유지 관리비', desc: '수도요금', vendor: '거창군', amount: 6810, type: 'expense', method: '계좌이체', note: '' },
-      { id: 34, date: '2026-06-15', category: '경비 - 유지 관리비', desc: '수도요금', vendor: '거창군', amount: 3850, type: 'expense', method: '계좌이체', note: '' },
-      { id: 35, date: '2026-06-15', category: '경비 - 유지 관리비', desc: '수도요금', vendor: '거창군', amount: 4830, type: 'expense', method: '계좌이체', note: '' },
-      { id: 36, date: '2026-06-17', category: '경비 - 유지 관리비', desc: '관리용품', vendor: '쿠팡', amount: 155400, type: 'expense', method: '체크카드', note: '' },
-      { id: 37, date: '2026-06-18', category: '경비 - 유지 관리비', desc: '관리용품', vendor: '하늘호수', amount: 490000, type: 'expense', method: '계좌이체', note: '' },
-      { id: 38, date: '2026-06-20', category: '입금', desc: '이자', vendor: '', amount: 22536, type: 'income', method: '', note: '이자' },
-      { id: 39, date: '2026-06-22', category: '경비 - 유지 관리비', desc: '관리용품', vendor: '쿠팡', amount: 37160, type: 'expense', method: '체크카드', note: '' },
-      { id: 40, date: '2026-06-23', category: '경비 - 유지 관리비', desc: '관리용품', vendor: '네이버', amount: 68540, type: 'expense', method: '체크카드', note: '' },
-      { id: 41, date: '2026-06-25', category: '경비 - 유지 관리비', desc: '관리용품', vendor: '쿠팡', amount: 302330, type: 'expense', method: '체크카드', note: '' },
-      { id: 42, date: '2026-06-30', category: '경비 - 유지 관리비', desc: '관리용품', vendor: '쿠팡', amount: 102360, type: 'expense', method: '체크카드', note: '' },
-      { id: 43, date: '2026-06-30', category: '경비 - 유지 관리비', desc: '관리용품', vendor: '오늘의집', amount: 118000, type: 'expense', method: '체크카드', note: '' },
-      { id: 44, date: '2026-07-01', category: '외주비', desc: '용역비 2606', vendor: '덕유산 고라니들', amount: 2200000, type: 'expense', method: '계좌이체', note: '4회차(26년 6월)' },
-      { id: 45, date: '2026-07-01', category: '경비 - 브랜드 개발비', desc: '브랜드 개발비 잔금', vendor: '씨클레프', amount: 3300000, type: 'expense', method: '계좌이체', note: '잔금 50%' },
-      { id: 46, date: '2026-07-01', category: '경비 - 유지 관리비', desc: '관리용품', vendor: '쿠팡', amount: 24180, type: 'expense', method: '체크카드', note: '' },
-      { id: 47, date: '2026-07-02', category: '경비 - 유지 관리비', desc: '관리용품', vendor: '이케아', amount: 45500, type: 'expense', method: '체크카드', note: '' },
-      { id: 48, date: '2026-07-02', category: '경비 - 유지 관리비', desc: '관리용품', vendor: '다이소', amount: 45000, type: 'expense', method: '체크카드', note: '' },
-      { id: 49, date: '2026-07-03', category: '경비 - 유지 관리비', desc: '관리용품', vendor: '다이소', amount: 8000, type: 'expense', method: '체크카드', note: '' },
-      { id: 50, date: '2026-07-08', category: '경비 - 유지 관리비', desc: '관리용품', vendor: '네이버', amount: 92400, type: 'expense', method: '체크카드', note: '' },
-      { id: 51, date: '2026-07-08', category: '경비 - 유지 관리비', desc: '관리용품', vendor: '태산인디고', amount: 14850, type: 'expense', method: '체크카드', note: '' },
-      { id: 52, date: '2026-07-09', category: '경비 - 기타경비', desc: '배송비', vendor: '카카오T비즈', amount: 41400, type: 'expense', method: '체크카드', note: '' },
-      { id: 53, date: '2026-07-09', category: '경비 - 유지 관리비', desc: '관리용품', vendor: '쿠팡', amount: 29900, type: 'expense', method: '체크카드', note: '' },
-      { id: 54, date: '2026-07-15', category: '인건비', desc: '인건비', vendor: '(주)블랭크', amount: 2200000, type: 'expense', method: '계좌이체', note: '2회차(26년 4월)' },
-      { id: 55, date: '2026-07-15', category: '경비 - 홍보비', desc: '현장 사진 촬영 선금', vendor: '유수진(에이스', amount: 660000, type: 'expense', method: '계좌이체', note: '선금 50%' },
-      { id: 56, date: '2026-07-16', category: '경비 - 기타경비', desc: '주유비', vendor: '거창대로주유소', amount: 100000, type: 'expense', method: '체크카드', note: '' },
-      { id: 57, date: '2026-07-23', category: '경비 - 유지 관리비', desc: '보험비', vendor: '메리츠화재해상', amount: 36650, type: 'expense', method: '계좌이체', note: '' },
-      { id: 58, date: '2026-07-23', category: '경비 - 유지 관리비', desc: '보험비', vendor: '메리츠화재해상', amount: 20000, type: 'expense', method: '계좌이체', note: '' },
-      { id: 59, date: '2026-07-24', category: '경비 - 홍보비', desc: '홍보 콘텐츠 선금', vendor: '심채린(리얼리', amount: 1650000, type: 'expense', method: '계좌이체', note: '선금 50%' },
-      { id: 60, date: '2026-07-27', category: '경비 - 유지 관리비', desc: '통신요금', vendor: 'KT통신요금07', amount: 201780, type: 'expense', method: '계좌이체', note: '' },
-      { id: 61, date: '2026-07-27', category: '경비 - 유지 관리비', desc: '방역비', vendor: '세스코07', amount: 40000, type: 'expense', method: '계좌이체', note: '' },
-      { id: 62, date: '2026-07-27', category: '경비 - 유지 관리비', desc: '방역비', vendor: '세스코07', amount: 40000, type: 'expense', method: '계좌이체', note: '' },
-      { id: 63, date: '2026-07-27', category: '경비 - 유지 관리비', desc: '방역비', vendor: '세스코07', amount: 40000, type: 'expense', method: '계좌이체', note: '' },
-      { id: 64, date: '2026-07-27', category: '경비 - 유지 관리비', desc: '방역비', vendor: '세스코07', amount: 40000, type: 'expense', method: '계좌이체', note: '' },
-      { id: 65, date: '2026-07-29', category: '경비 - 유지 관리비', desc: '관리용품', vendor: '주식회사 아성', amount: 24000, type: 'expense', method: '체크카드', note: '' },
-      { id: 66, date: '2026-07-29', category: '경비 - 유지 관리비', desc: '관리용품', vendor: '주식회사 아성', amount: 141000, type: 'expense', method: '체크카드', note: '' },
-      { id: 67, date: '2026-07-30', category: '경비 - 유지 관리비', desc: '관리용품', vendor: '거창사과원예농', amount: 100000, type: 'expense', method: '체크카드', note: '' },
-      { id: 68, date: '2026-07-31', category: '경비 - 유지 관리비', desc: '전기요금', vendor: '한전(거창군수', amount: 227850, type: 'expense', method: '계좌이체', note: '' },
-      { id: 69, date: '2026-07-31', category: '경비 - 유지 관리비', desc: '전기요금', vendor: '한전(거창군수', amount: 238980, type: 'expense', method: '계좌이체', note: '' },
-      { id: 70, date: '2026-07-31', category: '경비 - 유지 관리비', desc: '전기요금', vendor: '한전(거창군수', amount: 184250, type: 'expense', method: '계좌이체', note: '' },
-      { id: 71, date: '2026-07-31', category: '경비 - 유지 관리비', desc: '전기요금', vendor: '한전(거창군수', amount: 190930, type: 'expense', method: '계좌이체', note: '' },
-      { id: 72, date: '2026-08-03', category: '인건비', desc: '인건비', vendor: '(주)블랭크', amount: 2200000, type: 'expense', method: '계좌이체', note: '3회차(26년 5월)' },
-      { id: 73, date: '2026-08-03', category: '외주비', desc: '용역비 2607', vendor: '덕유산 고라니들', amount: 2200300, type: 'expense', method: '계좌이체', note: '5회차(26년 7월)' },
-      { id: 74, date: '2026-08-03', category: '경비 - 기타경비', desc: '주유비', vendor: '거창대로주유소', amount: 100000, type: 'expense', method: '체크카드', note: '' },
-      { id: 75, date: '2026-08-03', category: '경비 - 유지 관리비', desc: '관리용품', vendor: '아트비', amount: 21330, type: 'expense', method: '체크카드', note: '' },
-      { id: 76, date: '2026-08-04', category: '경비 - 유지 관리비', desc: '전기안전검사비', vendor: '한국전기안전공', amount: 126940, type: 'expense', method: '체크카드', note: '' },
-      { id: 77, date: '2026-08-07', category: '경비 - 유지 관리비', desc: '관리용품', vendor: '주식회사 아성', amount: -141000, type: 'refund', method: '체크카드', note: '결제 취소' },
-      { id: 78, date: '2026-08-07', category: '경비 - 유지 관리비', desc: '관리용품', vendor: '주식회사 아성', amount: 144000, type: 'expense', method: '체크카드', note: '' },
-      { id: 79, date: '2026-08-10', category: '경비 - 기타경비', desc: '주유비', vendor: '한들주유소', amount: 100000, type: 'expense', method: '체크카드', note: '' },
-      { id: 80, date: '2026-08-12', category: '경비 - 홍보비', desc: '현장 사진 촬영 잔금', vendor: '유수진(에이스', amount: 660000, type: 'expense', method: '계좌이체', note: '잔금 50%' },
-      { id: 81, date: '2026-08-18', category: '경비 - 기타경비', desc: '주유비', vendor: '와이엠이십일유', amount: 150000, type: 'expense', method: '체크카드', note: '' },
-      { id: 82, date: '2026-08-18', category: '경비 - 기타경비', desc: '주유비', vendor: '와이엠이십일유', amount: 58000, type: 'expense', method: '체크카드', note: '' },
-      { id: 83, date: '2026-08-18', category: '경비 - 기타경비', desc: '주유비', vendor: '와이엠이십일유', amount: -150000, type: 'refund', method: '체크카드', note: '결제 취소' },
-      { id: 84, date: '2026-08-18', category: '경비 - 유지 관리비', desc: '수도요금', vendor: '지방세입_수도', amount: 3770, type: 'expense', method: '계좌이체', note: '' },
-      { id: 85, date: '2026-08-18', category: '경비 - 유지 관리비', desc: '수도요금', vendor: '지방세입_수도', amount: 5750, type: 'expense', method: '계좌이체', note: '' },
-      { id: 86, date: '2026-08-18', category: '경비 - 유지 관리비', desc: '수도요금', vendor: '지방세입_수도', amount: 8740, type: 'expense', method: '계좌이체', note: '' },
-      { id: 87, date: '2026-08-18', category: '경비 - 유지 관리비', desc: '수도요금', vendor: '지방세입_수도', amount: 6730, type: 'expense', method: '계좌이체', note: '' },
-      { id: 88, date: '2026-08-18', category: '경비 - 기타경비', desc: '주유비', vendor: '대동주유소', amount: 100000, type: 'expense', method: '체크카드', note: '' },
-      { id: 89, date: '2026-08-19', category: '경비 - 홍보비', desc: '마을설명회 다과', vendor: '플라워드로터스', amount: 400000, type: 'expense', method: '체크카드', note: '' },
-      { id: 90, date: '2026-08-19', category: '경비 - 홍보비', desc: '마을설명회 다과', vendor: '베지나랑키친', amount: 53500, type: 'expense', method: '체크카드', note: '' },
-      { id: 91, date: '2026-08-19', category: '경비 - 유지 관리비', desc: '청소비', vendor: '한일클린환경', amount: 178000, type: 'expense', method: '체크카드', note: '' },
-      { id: 92, date: '2026-08-19', category: '경비 - 홍보비', desc: '마을설명회 다과', vendor: '양가네떡방', amount: 60000, type: 'expense', method: '체크카드', note: '' },
-      { id: 93, date: '2026-08-19', category: '경비 - 기타경비', desc: '주유비', vendor: '구광주유소', amount: 48000, type: 'expense', method: '체크카드', note: '' },
-      { id: 94, date: '2026-08-24', category: '경비 - 유지 관리비', desc: '관리용품', vendor: '주식회사 아성', amount: 22000, type: 'expense', method: '체크카드', note: '' },
-      { id: 95, date: '2026-08-25', category: '경비 - 유지 관리비', desc: '보험비', vendor: '메리츠08-002', amount: 36650, type: 'expense', method: '계좌이체', note: '' },
-      { id: 96, date: '2026-08-25', category: '경비 - 기타경비', desc: '주유비', vendor: '덕유관광주유소', amount: 64000, type: 'expense', method: '체크카드', note: '' },
-      { id: 97, date: '2026-08-25', category: '경비 - 유지 관리비', desc: '통신요금', vendor: 'KT통신요금08', amount: 143270, type: 'expense', method: '계좌이체', note: '' },
-      { id: 98, date: '2026-08-25', category: '경비 - 유지 관리비', desc: '방역비', vendor: '세스코08', amount: 40000, type: 'expense', method: '계좌이체', note: '' },
-      { id: 99, date: '2026-08-25', category: '경비 - 유지 관리비', desc: '방역비', vendor: '세스코08', amount: 40000, type: 'expense', method: '계좌이체', note: '' },
-      { id: 100, date: '2026-08-25', category: '경비 - 유지 관리비', desc: '방역비', vendor: '세스코08', amount: 40000, type: 'expense', method: '계좌이체', note: '' },
-      { id: 101, date: '2026-08-25', category: '경비 - 유지 관리비', desc: '방역비', vendor: '세스코08', amount: 40000, type: 'expense', method: '계좌이체', note: '' },
-      { id: 102, date: '2026-08-28', category: '경비 - 기타경비', desc: '공인증서 발급 수수료', vendor: '(주)블랭크(스', amount: 10000, type: 'expense', method: '계좌이체', note: '거창 신규 사업자' },
-      { id: 103, date: '2026-09-01', category: '인건비', desc: '인건비', vendor: '(주)블랭크', amount: 2200000, type: 'expense', method: '계좌이체', note: '4회차(26년 6월)' },
-      { id: 104, date: '2026-09-01', category: '경비 - 기타경비', desc: '주유비', vendor: '한들주유소', amount: 100000, type: 'expense', method: '체크카드', note: '' },
-      { id: 105, date: '2026-09-01', category: '외주비', desc: '용역비 2608', vendor: '012.박영민', amount: 2200300, type: 'expense', method: '계좌이체', note: '6회차(26년 8월)' },
-      { id: 106, date: '2026-09-01', category: '경비 - 기타경비', desc: '주유비', vendor: '한들주유소', amount: 100000, type: 'expense', method: '체크카드', note: '' },
-      { id: 107, date: '2026-09-04', category: '경비 - 유지 관리비', desc: '관리용품', vendor: '주식회사 부농', amount: 55000, type: 'expense', method: '체크카드', note: '' },
-      { id: 108, date: '2026-09-04', category: '경비 - 기타경비', desc: '주유비', vendor: '스타주유소', amount: 100000, type: 'expense', method: '체크카드', note: '' },
-      { id: 109, date: '2026-09-08', category: '경비 - 기타경비', desc: '소방안전관리자 교육비', vendor: '공공기관', amount: 96000, type: 'expense', method: '체크카드', note: '' },
-      { id: 110, date: '2026-09-08', category: '경비 - 유지 관리비', desc: '관리용품', vendor: '이케아코리아', amount: 332800, type: 'expense', method: '체크카드', note: '' },
-      { id: 111, date: '2026-09-09', category: '경비 - 기타경비', desc: '소방안전관리자 교육비', vendor: '공공기관', amount: 96000, type: 'expense', method: '체크카드', note: '' },
-      { id: 112, date: '2026-09-10', category: '경비 - 유지 관리비', desc: '관리용품', vendor: '위천제일벽돌', amount: 8000, type: 'expense', method: '체크카드', note: '' },
-      { id: 113, date: '2026-09-10', category: '경비 - 기타경비', desc: '주유비', vendor: '와이엠이십일유', amount: 150000, type: 'expense', method: '체크카드', note: '' },
-      { id: 114, date: '2026-09-10', category: '경비 - 기타경비', desc: '주유비', vendor: '와이엠이십일유', amount: 54000, type: 'expense', method: '체크카드', note: '' },
-      { id: 115, date: '2026-09-10', category: '경비 - 기타경비', desc: '주유비', vendor: '와이엠이십일유', amount: -150000, type: 'refund', method: '체크카드', note: '결제 취소' },
-      { id: 116, date: '2026-09-10', category: '경비 - 기타경비', desc: '회의비', vendor: '플라워드로터스', amount: 11500, type: 'expense', method: '체크카드', note: '' },
-      { id: 117, date: '2026-09-15', category: '경비 - 유지 관리비', desc: '전기요금', vendor: '한국전력공사', amount: 442100, type: 'expense', method: '계좌이체', note: '' },
-      { id: 118, date: '2026-09-16', category: '외주비', desc: '용역비 2609', vendor: '박영민', amount: 2200000, type: 'expense', method: '계좌이체', note: '7회차(26년 9월)' },
-      { id: 119, date: '2026-09-16', category: '인건비', desc: '인건비', vendor: '(주)블랭크', amount: 2000000, type: 'expense', method: '계좌이체', note: '5회차(26년 7월)' },
+    const CAT_MAP = ['입금','인건비','외주비','경비 - 브랜드 개발비','경비 - 프로그램 운영비','경비 - 홍보비','경비 - 유지 관리비','경비 - 기타경비'];
+    const METH_MAP = ['','계좌이체','체크카드'];
+
+    // 초기 사용내역 1~119번 ([연번, 날짜, 비목코드, 적요, 사용처, 금액, 방법코드, 비고])
+    const RAW_COMPACT = [
+      [1,'2026-02-13',0,'사업비','',115472000,0,'사업비 입금'],[2,'2026-03-21',0,'이자','',9649,0,'이자'],
+      [3,'2026-03-25',1,'인건비 2603','㈜블랭크',2200000,1,'1회차(26년 3월)'],[4,'2026-03-30',2,'용역비 2603','덕유산 고라니들',2200000,1,'1회차(26년 3월)'],
+      [5,'2026-03-30',3,'브랜드 개발비 선금','씨클레프',3300000,1,'선금 50%'],[6,'2026-04-30',6,'전기요금','한전',116530,1,''],
+      [7,'2026-04-30',6,'전기요금','한전',102210,1,''],[8,'2026-04-30',6,'전기요금','한전',108190,1,''],
+      [9,'2026-04-30',6,'전기요금','한전',118150,1,''],[10,'2026-04-30',6,'수도요금','거창군',1880,1,''],
+      [11,'2026-04-30',6,'수도요금','거창군',1880,1,''],[12,'2026-04-30',6,'수도요금','거창군',1880,1,''],
+      [13,'2026-04-30',6,'수도요금','거창군',900,1,''],[14,'2026-05-01',6,'현장관리','주식회사 부농',53000,2,''],
+      [15,'2026-05-02',6,'현장관리','위천제일벽돌',44000,2,''],[16,'2026-05-06',6,'관리용품','쿠팡',71800,2,''],
+      [17,'2026-05-11',6,'관리용품','쿠팡',272900,2,''],[18,'2026-05-18',2,'용역비 2604','덕유산 고라니들',2000000,1,'2회차(26년 4월)'],
+      [19,'2026-05-29',6,'관리용품','네이버',609500,2,''],[20,'2026-05-29',6,'관리용품','네이버',347600,2,''],
+      [21,'2026-05-29',6,'수도요금','거창군',900,1,''],[22,'2026-05-29',6,'수도요금','거창군',1880,1,''],
+      [23,'2026-05-29',6,'수도요금','거창군',1880,1,''],[24,'2026-05-29',6,'수도요금','거창군',1880,1,''],
+      [25,'2026-06-09',6,'전기요금','한전',172520,1,''],[26,'2026-06-09',6,'전기요금','한전',195760,1,''],
+      [27,'2026-06-09',2,'용역비 2604','덕유산 고라니들',200000,1,'2회차 부가세'],[28,'2026-06-09',2,'용역비 2605','덕유산 고라니들',2200000,1,'3회차(26년 5월)'],
+      [29,'2026-06-12',6,'관리용품','쿠팡',286380,2,''],[30,'2026-06-15',6,'전기요금','한전',166370,1,''],
+      [31,'2026-06-15',6,'전기요금','한전',142000,1,''],[32,'2026-06-15',6,'수도요금','거창군',4830,1,''],
+      [33,'2026-06-15',6,'수도요금','거창군',6810,1,''],[34,'2026-06-15',6,'수도요금','거창군',3850,1,''],
+      [35,'2026-06-15',6,'수도요금','거창군',4830,1,''],[36,'2026-06-17',6,'관리용품','쿠팡',155400,2,''],
+      [37,'2026-06-18',6,'관리용품','하늘호수',490000,1,''],[38,'2026-06-20',0,'이자','',22536,0,'이자'],
+      [39,'2026-06-22',6,'관리용품','쿠팡',37160,2,''],[40,'2026-06-23',6,'관리용품','네이버',68540,2,''],
+      [41,'2026-06-25',6,'관리용품','쿠팡',302330,2,''],[42,'2026-06-30',6,'관리용품','쿠팡',102360,2,''],
+      [43,'2026-06-30',6,'관리용품','오늘의집',118000,2,''],[44,'2026-07-01',2,'용역비 2606','덕유산 고라니들',2200000,1,'4회차(26년 6월)'],
+      [45,'2026-07-01',3,'브랜드 개발비 잔금','씨클레프',3300000,1,'잔금 50%'],[46,'2026-07-01',6,'관리용품','쿠팡',24180,2,''],
+      [47,'2026-07-02',6,'관리용품','이케아',45500,2,''],[48,'2026-07-02',6,'관리용품','다이소',45000,2,''],
+      [49,'2026-07-03',6,'관리용품','다이소',8000,2,''],[50,'2026-07-08',6,'관리용품','네이버',92400,2,''],
+      [51,'2026-07-08',6,'관리용품','태산인디고',14850,2,''],[52,'2026-07-09',7,'배송비','카카오T비즈',41400,2,''],
+      [53,'2026-07-09',6,'관리용품','쿠팡',29900,2,''],[54,'2026-07-15',1,'인건비','(주)블랭크',2200000,1,'2회차(26년 4월)'],
+      [55,'2026-07-15',5,'현장 사진 촬영 선금','유수진(에이스',660000,1,'선금 50%'],[56,'2026-07-16',7,'주유비','거창대로주유소',100000,2,''],
+      [57,'2026-07-23',6,'보험비','메리츠화재해상',36650,1,''],[58,'2026-07-23',6,'보험비','메리츠화재해상',20000,1,''],
+      [59,'2026-07-24',5,'홍보 콘텐츠 선금','심채린(리얼리',1650000,1,'선금 50%'],[60,'2026-07-27',6,'통신요금','KT통신요금07',201780,1,''],
+      [61,'2026-07-27',6,'방역비','세스코07',40000,1,''],[62,'2026-07-27',6,'방역비','세스코07',40000,1,''],
+      [63,'2026-07-27',6,'방역비','세스코07',40000,1,''],[64,'2026-07-27',6,'방역비','세스코07',40000,1,''],
+      [65,'2026-07-29',6,'관리용품','주식회사 아성',24000,2,''],[66,'2026-07-29',6,'관리용품','주식회사 아성',141000,2,''],
+      [67,'2026-07-30',6,'관리용품','거창사과원예농',100000,2,''],[68,'2026-07-31',6,'전기요금','한전(거창군수',227850,1,''],
+      [69,'2026-07-31',6,'전기요금','한전(거창군수',238980,1,''],[70,'2026-07-31',6,'전기요금','한전(거창군수',184250,1,''],
+      [71,'2026-07-31',6,'전기요금','한전(거창군수',190930,1,''],[72,'2026-08-03',1,'인건비','(주)블랭크',2200000,1,'3회차(26년 5월)'],
+      [73,'2026-08-03',2,'용역비 2607','덕유산 고라니들',2200300,1,'5회차(26년 7월)'],[74,'2026-08-03',7,'주유비','거창대로주유소',100000,2,''],
+      [75,'2026-08-03',6,'관리용품','아트비',21330,2,''],[76,'2026-08-04',6,'전기안전검사비','한국전기안전공',126940,2,''],
+      [77,'2026-08-07',6,'관리용품','주식회사 아성',-141000,2,'결제 취소'],[78,'2026-08-07',6,'관리용품','주식회사 아성',144000,2,''],
+      [79,'2026-08-10',7,'주유비','한들주유소',100000,2,''],[80,'2026-08-12',5,'현장 사진 촬영 잔금','유수진(에이스',660000,1,'잔금 50%'],
+      [81,'2026-08-18',7,'주유비','와이엠이십일유',150000,2,''],[82,'2026-08-18',7,'주유비','와이엠이십일유',58000,2,''],
+      [83,'2026-08-18',7,'주유비','와이엠이십일유',-150000,2,'결제 취소'],[84,'2026-08-18',6,'수도요금','지방세입_수도',3770,1,''],
+      [85,'2026-08-18',6,'수도요금','지방세입_수도',5750,1,''],[86,'2026-08-18',6,'수도요금','지방세입_수도',8740,1,''],
+      [87,'2026-08-18',6,'수도요금','지방세입_수도',6730,1,''],[88,'2026-08-18',7,'주유비','대동주유소',100000,2,''],
+      [89,'2026-08-19',5,'마을설명회 다과','플라워드로터스',400000,2,''],[90,'2026-08-19',5,'마을설명회 다과','베지나랑키친',53500,2,''],
+      [91,'2026-08-19',6,'청소비','한일클린환경',178000,2,''],[92,'2026-08-19',5,'마을설명회 다과','양가네떡방',60000,2,''],
+      [93,'2026-08-19',7,'주유비','구광주유소',48000,2,''],[94,'2026-08-24',6,'관리용품','주식회사 아성',22000,2,''],
+      [95,'2026-08-25',6,'보험비','메리츠08-002',36650,1,''],[96,'2026-08-25',7,'주유비','덕유관광주유소',64000,2,''],
+      [97,'2026-08-25',6,'통신요금','KT통신요금08',143270,1,''],[98,'2026-08-25',6,'방역비','세스코08',40000,1,''],
+      [99,'2026-08-25',6,'방역비','세스코08',40000,1,''],[100,'2026-08-25',6,'방역비','세스코08',40000,1,''],
+      [101,'2026-08-25',6,'방역비','세스코08',40000,1,''],[102,'2026-08-28',7,'공인증서 발급 수수료','(주)블랭크(스',10000,1,'거창 신규 사업자'],
+      [103,'2026-09-01',1,'인건비','(주)블랭크',2200000,1,'4회차(26년 6월)'],[104,'2026-09-01',7,'주유비','한들주유소',100000,2,''],
+      [105,'2026-09-01',2,'용역비 2608','012.박영민',2200300,1,'6회차(26년 8월)'],[106,'2026-09-01',7,'주유비','한들주유소',100000,2,''],
+      [107,'2026-09-04',6,'관리용품','주식회사 부농',55000,2,''],[108,'2026-09-04',7,'주유비','스타주유소',100000,2,''],
+      [109,'2026-09-08',7,'소방안전관리자 교육비','공공기관',96000,2,''],[110,'2026-09-08',6,'관리용품','이케아코리아',332800,2,''],
+      [111,'2026-09-09',7,'소방안전관리자 교육비','공공기관',96000,2,''],[112,'2026-09-10',6,'관리용품','위천제일벽돌',8000,2,''],
+      [113,'2026-09-10',7,'주유비','와이엠이십일유',150000,2,''],[114,'2026-09-10',7,'주유비','와이엠이십일유',54000,2,''],
+      [115,'2026-09-10',7,'주유비','와이엠이십일유',-150000,2,'결제 취소'],[116,'2026-09-10',7,'회의비','플라워드로터스',11500,2,''],
+      [117,'2026-09-15',6,'전기요금','한국전력공사',442100,1,''],[118,'2026-09-16',2,'용역비 2609','박영민',2200000,1,'7회차(26년 9월)'],
+      [119,'2026-09-16',1,'인건비','(주)블랭크',2000000,1,'5회차(26년 7월)']
     ];
+
+    const INITIAL_TRANSACTIONS = RAW_COMPACT.map(r => ({
+      id: r[0],
+      date: r[1],
+      isNew: false,
+      splits: [{
+        subId: `${r[0]}-1`,
+        category: CAT_MAP[r[2]] || '경비 - 유지 관리비',
+        desc: r[3],
+        vendor: r[4],
+        totalAmount: r[5],
+        vatIncluded: false,
+        customVat: null,
+        method: METH_MAP[r[6]] || '',
+        note: r[7]
+      }]
+    }));
 
     function normalizeTransactions(list) {
       if (!Array.isArray(list) || list.length === 0) return [];
@@ -246,22 +183,37 @@
             date: item.date || '',
             isNew: Boolean(item.isNew),
             splits: item.splits.map((sp, idx) => ({
-              subId: sp.subId || `${item.id}-${idx + 1}`, category: sp.category \vert{}\vert{} '경비 - 유지 관리비', desc: sp.desc \vert{}\vert{} '', vendor: sp.vendor \vert{}\vert{} '', totalAmount: Number(sp.totalAmount ?? sp.amount ?? 0), vatIncluded: Boolean(sp.vatIncluded), customVat: sp.customVat !== undefined && sp.customVat !== null && sp.customVat !== '' ? Number(sp.customVat) : null, method: sp.method \vert{}\vert{} '', note: sp.note \vert{}\vert{} '' })) }; } return { id: item.id, date: item.date \vert{}\vert{} '', isNew: Boolean(item.isNew), splits: [ { subId: `${item.id}-1`,
-              category: item.category || '경비 - 유지 관리비',
-              desc: item.desc || '',
-              vendor: item.vendor || '',
-              totalAmount: Number(item.amount) || 0,
-              vatIncluded: false,
-              customVat: null,
-              method: item.method || '',
-              note: item.note || ''
-            }
-          ]
+              subId: sp.subId || `${item.id}-${idx + 1}`,
+              category: sp.category || '경비 - 유지 관리비',
+              desc: sp.desc || '',
+              vendor: sp.vendor || '',
+              totalAmount: Number(sp.totalAmount ?? sp.amount ?? 0),
+              vatIncluded: Boolean(sp.vatIncluded),
+              customVat: sp.customVat !== undefined && sp.customVat !== null && sp.customVat !== '' ? Number(sp.customVat) : null,
+              method: sp.method || '',
+              note: sp.note || ''
+            }))
+          };
+        }
+        return {
+          id: item.id,
+          date: item.date || '',
+          isNew: Boolean(item.isNew),
+          splits: [{
+            subId: `${item.id}-1`,
+            category: item.category || '경비 - 유지 관리비',
+            desc: item.desc || '',
+            vendor: item.vendor || '',
+            totalAmount: Number(item.amount) || 0,
+            vatIncluded: false,
+            customVat: null,
+            method: item.method || '',
+            note: item.note || ''
+          }]
         };
       });
     }
 
-    const INITIAL_TRANSACTIONS = normalizeTransactions(RAW_INITIAL_TX);
     const fmt = (n) => (Math.round(Number(n) || 0)).toLocaleString('ko-KR');
 
     function getSplitAmounts(sp) {
@@ -270,28 +222,20 @@
         const inc = Math.abs(total);
         return { net: inc, vat: 0, total: inc, isIncome: true };
       }
-      if (!sp.vatIncluded) {
-        return { net: total, vat: 0, total, isIncome: false };
-      }
+      if (!sp.vatIncluded) return { net: total, vat: 0, total, isIncome: false };
       if (sp.customVat !== null && sp.customVat !== undefined && sp.customVat !== '') {
         const v = Number(sp.customVat) || 0;
         return { net: total - v, vat: v, total, isIncome: false };
       }
       const sign = total < 0 ? -1 : 1;
-      const absTotal = Math.abs(total);
-      const net = sign * Math.round(absTotal / 1.1);
-      const vat = total - net;
-      return { net, vat, total, isIncome: false };
+      const net = sign * Math.round(Math.abs(total) / 1.1);
+      return { net, vat: total - net, total, isIncome: false };
     }
 
     function groupSameItems(rows) {
-      const order = [];
-      const map = {};
+      const order = [], map = {};
       rows.forEach((r) => {
-        if (!map[r.item]) {
-          map[r.item] = [];
-          order.push(r.item);
-        }
+        if (!map[r.item]) { map[r.item] = []; order.push(r.item); }
         map[r.item].push(r);
       });
       return order.flatMap((k) => map[k]);
@@ -318,16 +262,13 @@
 
     function RateCell({ used, budget }) {
       const rateNum = budget > 0 ? (used / budget) * 100 : 0;
-      const rateStr = rateNum.toFixed(1);
       const barWidth = Math.min(Math.max(rateNum, 0), 100);
       const isOver = rateNum > 100;
-      const isHigh = rateNum >= 80 && rateNum <= 100;
-      const barColor = isOver ? 'bg-rose-500' : isHigh ? 'bg-amber-500' : rateNum > 0 ? 'bg-indigo-600' : 'bg-slate-200';
+      const barColor = isOver ? 'bg-rose-500' : rateNum >= 80 ? 'bg-amber-500' : rateNum > 0 ? 'bg-indigo-600' : 'bg-slate-200';
       const textColor = isOver ? 'text-rose-600 font-bold' : rateNum === 0 ? 'text-slate-400 font-normal' : 'text-slate-800 font-bold';
-
       return (
         <div className="flex flex-col items-end justify-center gap-1 min-w-[60px] sm:min-w-[68px]">
-          <span className={`num text-[11px] sm:text-[13px] ${textColor}`}>{rateStr}%</span>
+          <span className={`num text-[11px] sm:text-[13px] ${textColor}`}>{rateNum.toFixed(1)}%</span>
           <div className="w-12 sm:w-14 h-1.5 bg-slate-200/90 rounded-full overflow-hidden">
             <div className={`h-full rounded-full transition-all ${barColor}`} style={{ width: `${barWidth}%` }} />
           </div>
@@ -339,9 +280,7 @@
       try {
         const saved = localStorage.getItem('dal2sil_budget_v3') || localStorage.getItem('dal2sil_budget_v2');
         return saved ? JSON.parse(saved) : INITIAL_BUDGET;
-      } catch {
-        return INITIAL_BUDGET;
-      }
+      } catch { return INITIAL_BUDGET; }
     }
 
     function loadLocalTx() {
@@ -351,21 +290,7 @@
         const savedV2 = localStorage.getItem('dal2sil_tx_v2');
         if (savedV2) return normalizeTransactions(JSON.parse(savedV2));
         return INITIAL_TRANSACTIONS;
-      } catch {
-        return INITIAL_TRANSACTIONS;
-      }
-    }
-
-    function formatIsoTime(iso) {
-      if (!iso) return '-';
-      try {
-        const d = new Date(iso);
-        return d.toLocaleString('ko-KR', {
-          month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit'
-        });
-      } catch {
-        return iso;
-      }
+      } catch { return INITIAL_TRANSACTIONS; }
     }
 
     function App() {
@@ -373,24 +298,16 @@
       const [budgetItems, setBudgetItems] = useState(loadLocalBudget);
       const [transactions, setTransactions] = useState(loadLocalTx);
 
-      // Firebase 연동 상태: 'unconfigured' | 'connecting' | 'synced' | 'saving' | 'error'
       const [syncStatus, setSyncStatus] = useState(
         !isFirebaseConfigured ? 'unconfigured' : (firebaseInitError ? 'error' : 'connecting')
       );
       const [syncErrorMsg, setSyncErrorMsg] = useState(firebaseInitError);
       const [lastSyncedAt, setLastSyncedAt] = useState('');
-      const [serverInfo, setServerInfo] = useState({ count: null, updatedAt: '', device: '' });
-      const [safetyBackupCount, setSafetyBackupCount] = useState(() => {
-        try {
-          const raw = localStorage.getItem('dal2sil_safety_backup_tx') || localStorage.getItem('dal2sil_backup_before_fb_tx');
-          return raw ? JSON.parse(raw).length : 0;
-        } catch { return 0; }
-      });
+      const [serverTxCount, setServerTxCount] = useState(null);
 
       const budgetRef = useRef(budgetItems);
       const txRef = useRef(transactions);
       const sessionIdRef = useRef('dev_' + Math.random().toString(36).slice(2, 10));
-      const deviceLabel = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ? '모바일' : 'PC';
 
       useEffect(() => { budgetRef.current = budgetItems; }, [budgetItems]);
       useEffect(() => { txRef.current = transactions; }, [transactions]);
@@ -417,58 +334,135 @@
         setTimeout(() => setToast(''), 3200);
       };
 
-      // 서버 문서 반영 (로컬 건수가 더 많으면 안전 백업 자동 생성)
-      const applyServerDoc = (data, fromManual = false) => {
-        const serverTx = Array.isArray(data.transactions) ? normalizeTransactions(data.transactions) : null;
-        const serverBudget = Array.isArray(data.budgetItems) ? data.budgetItems : null;
-
-        if (serverTx && txRef.current.length > serverTx.length) {
-          try {
-            localStorage.setItem('dal2sil_safety_backup_budget', JSON.stringify(budgetRef.current));
-            localStorage.setItem('dal2sil_safety_backup_tx', JSON.stringify(txRef.current));
-            setSafetyBackupCount(txRef.current.length);
-          } catch {}
-        }
-
-        if (serverBudget) setBudgetItems(serverBudget);
-        if (serverTx) setTransactions(serverTx);
-
-        setServerInfo({
-          count: serverTx ? serverTx.length : 0,
-          updatedAt: data.updatedAt || '',
-          device: data.updatedDevice || ''
-        });
-        setSyncStatus('synced');
-        setSyncErrorMsg('');
-        setLastSyncedAt(new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
-
-        if (fromManual) {
-          showToast(`Firebase 서버에서 최신 데이터(${serverTx ? serverTx.length : 0}건)를 불러왔습니다.`); } };  // Firebase Firestore 서버에 저장 const pushToFirebase = async (nextBudget, nextTx, silent = true) => { if (!firestoreDb) return false; setSyncStatus('saving'); try { const nowIso = new Date().toISOString(); const cleanPayload = JSON.parse(JSON.stringify({ budgetItems: nextBudget, transactions: nextTx, updatedAt: nowIso, updatedBy: sessionIdRef.current, updatedDevice: deviceLabel })); await firestoreDb.collection(FIRESTORE_COLLECTION).doc(FIRESTORE_DOC_ID).set(cleanPayload); setServerInfo({ count: nextTx.length, updatedAt: nowIso, device: deviceLabel }); setSyncStatus('synced'); setSyncErrorMsg(''); setLastSyncedAt(new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })); if (!silent) showToast(`Firebase 서버에 저장 완료 (${nextTx.length}건)`);
-          return true;
+      const pushToFirebase = async (nextBudget, nextTx, silent = true) => {
+        if (!firestoreDb) return;
+        setSyncStatus('saving');
+        try {
+          const cleanPayload = JSON.parse(JSON.stringify({
+            budgetItems: nextBudget,
+            transactions: nextTx,
+            updatedAt: new Date().toISOString(),
+            updatedBy: sessionIdRef.current
+          }));
+          await firestoreDb.collection(FIRESTORE_COLLECTION).doc(FIRESTORE_DOC_ID).set(cleanPayload);
+          setServerTxCount(nextTx.length);
+          setSyncStatus('synced');
+          setSyncErrorMsg('');
+          setLastSyncedAt(new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+          if (!silent) showToast(`Firebase 서버에 ${nextTx.length}건이 저장되었습니다.`);
         } catch (err) {
           console.error('Firebase 저장 오류:', err);
           setSyncStatus('error');
           setSyncErrorMsg(err?.code === 'permission-denied'
-            ? 'Firestore 쓰기 권한이 거부되었습니다. Firebase 보안 규칙을 확인해 주세요.'
+            ? 'Firestore 쓰기 권한이 거부되었습니다. Firestore 규칙을 확인해 주세요.'
             : (err?.message || '저장 중 오류가 발생했습니다.'));
-          showToast('Firebase 저장 실패: [파일연동] 탭에서 오류 내용을 확인해 주세요.');
-          return false;
+          showToast('Firebase 저장 실패: 상단 연동 상태를 확인해 주세요.');
         }
       };
 
-      // Firebase 서버에서 캐시 우회 강제 조회
-      const pullFromServer = async (manual = false) => {
+      // Firebase 서버에서 직접 최신 데이터 강제 조회 (iOS Safari 로컬 캐시 우회)
+      const pullFromFirebaseServer = async (silent = false) => {
         if (!firestoreDb) return;
         setSyncStatus('connecting');
         try {
           const docRef = firestoreDb.collection(FIRESTORE_COLLECTION).doc(FIRESTORE_DOC_ID);
           const snap = await docRef.get({ source: 'server' });
           if (snap.exists) {
-            applyServerDoc(snap.data() || {}, manual);
+            const data = snap.data() || {};
+            if (Array.isArray(data.budgetItems)) {
+              setBudgetItems(data.budgetItems);
+              try { localStorage.setItem('dal2sil_budget_v3', JSON.stringify(data.budgetItems)); } catch {}
+            }
+            if (Array.isArray(data.transactions)) {
+              const norm = normalizeTransactions(data.transactions);
+              setTransactions(norm);
+              setServerTxCount(norm.length);
+              try { localStorage.setItem('dal2sil_tx_v3', JSON.stringify(norm)); } catch {}
+              if (!silent) showToast(`Firebase 서버에서 ${norm.length}건 데이터를 불러왔습니다.`);
+            }
+            setSyncStatus('synced');
+            setSyncErrorMsg('');
+            setLastSyncedAt(new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
           } else {
-            // 서버에 문서가 실제로 없을 때만 최초 업로드
-            const ok = await pushToFirebase(budgetRef.current, txRef.current, !manual);
-            if (ok && manual) showToast(`서버가 비어 있어 현재 데이터(${txRef.current.length}건)를 저장했습니다.`); } } catch (err) { console.error('Firebase 서버 조회 오류:', err); setSyncStatus('error'); setSyncErrorMsg(err?.code === 'permission-denied' ? 'Firestore 읽기 권한이 거부되었습니다. Firebase 보안 규칙을 확인해 주세요.' : (err?.message \vert{}\vert{} 'Firebase 서버에 연결할 수 없습니다. 네트워크 또는 Safari 차단 설정을 확인해 주세요.')); if (manual) showToast('서버 불러오기 실패: 오류 내용을 확인해 주세요.'); } };  // 초기 강제 서버 조회 + 실시간 구독 + 모바일 탭 복귀 시 자동 재조회 useEffect(() => { if (!firestoreDb) return; let active = true;  pullFromServer(false);  const docRef = firestoreDb.collection(FIRESTORE_COLLECTION).doc(FIRESTORE_DOC_ID); const unsubscribe = docRef.onSnapshot( { includeMetadataChanges: true }, (snap) => { if (!active) return; // 로컬 캐시나 미전송 상태는 무시하고, 실제 서버 확정 데이터만 반영 if (snap.metadata.fromCache \vert{}\vert{} snap.metadata.hasPendingWrites) { return; } if (snap.exists) { applyServerDoc(snap.data() \vert{}\vert{} {}, false); } }, (err) => { if (!active) return; console.error('Firebase 구독 오류:', err); setSyncStatus('error'); setSyncErrorMsg(err?.code === 'permission-denied' ? 'Firestore 읽기 권한이 거부되었습니다. Firebase 보안 규칙을 확인해 주세요.' : (err?.message \vert{}\vert{} 'Firebase 실시간 연결 오류')); } );  const handleVisibility = () => { if (document.visibilityState === 'visible') { pullFromServer(false); } }; document.addEventListener('visibilitychange', handleVisibility);  return () => { active = false; unsubscribe(); document.removeEventListener('visibilitychange', handleVisibility); }; }, []);  const commitChanges = (nextBudget, nextTx) => { setBudgetItems(nextBudget); setTransactions(nextTx); pushToFirebase(nextBudget, nextTx, true); };  const unconfirmedCount = useMemo(() => { return transactions.filter(t => t.isNew).length; }, [transactions]);  const categoryOptions = useMemo(() => { const expSet = new Set(); budgetItems.filter(b => b.category === '경비').forEach(b => { if (b.item) expSet.add(`경비 - ${b.item}`);
+            // 새 Firebase 프로젝트가 비어 있을 때: PC(119건 초과 데이터 보유)에서 열면 자동 초기 업로드
+            setServerTxCount(0);
+            if (txRef.current.length > INITIAL_TRANSACTIONS.length) {
+              await pushToFirebase(budgetRef.current, txRef.current, true);
+            } else {
+              setSyncStatus('synced');
+              if (!silent) showToast('새 Firebase 서버가 비어 있습니다. PC에서 먼저 저장 버튼을 눌러 주세요.');
+            }
+          }
+        } catch (err) {
+          console.error('Firebase 서버 조회 오류:', err);
+          setSyncStatus('error');
+          setSyncErrorMsg(err?.code === 'permission-denied'
+            ? 'Firestore 읽기 권한이 거부되었습니다. Firestore 규칙을 확인해 주세요.'
+            : (err?.message || '서버 연결 오류'));
+          if (!silent) showToast('서버 불러오기 실패: 연동 상태를 확인해 주세요.');
+        }
+      };
+
+      useEffect(() => {
+        if (!firestoreDb) return;
+        try {
+          if (!localStorage.getItem('dal2sil_backup_before_fb_tx') && txRef.current.length > 0) {
+            localStorage.setItem('dal2sil_backup_before_fb_budget', JSON.stringify(budgetRef.current));
+            localStorage.setItem('dal2sil_backup_before_fb_tx', JSON.stringify(txRef.current));
+          }
+        } catch {}
+
+        pullFromFirebaseServer(true);
+
+        const docRef = firestoreDb.collection(FIRESTORE_COLLECTION).doc(FIRESTORE_DOC_ID);
+        const unsubscribe = docRef.onSnapshot(
+          { includeMetadataChanges: true },
+          (snap) => {
+            if (!snap.exists) return;
+            if (snap.metadata.fromCache && snap.metadata.hasPendingWrites) return;
+            const data = snap.data() || {};
+            if (!snap.metadata.hasPendingWrites) {
+              if (Array.isArray(data.budgetItems)) setBudgetItems(data.budgetItems);
+              if (Array.isArray(data.transactions)) {
+                const norm = normalizeTransactions(data.transactions);
+                setTransactions(norm);
+                setServerTxCount(norm.length);
+              }
+            }
+            setSyncStatus('synced');
+            setSyncErrorMsg('');
+            setLastSyncedAt(new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+          },
+          (err) => {
+            setSyncStatus('error');
+            setSyncErrorMsg(err?.code === 'permission-denied'
+              ? 'Firestore 읽기 권한이 거부되었습니다. Firestore 규칙을 확인해 주세요.'
+              : (err?.message || 'Firebase 연결 오류'));
+          }
+        );
+
+        const handleVisibility = () => {
+          if (document.visibilityState === 'visible') pullFromFirebaseServer(true);
+        };
+        document.addEventListener('visibilitychange', handleVisibility);
+        return () => {
+          unsubscribe();
+          document.removeEventListener('visibilitychange', handleVisibility);
+        };
+      }, []);
+
+      const commitChanges = (nextBudget, nextTx) => {
+        setBudgetItems(nextBudget);
+        setTransactions(nextTx);
+        pushToFirebase(nextBudget, nextTx, true);
+      };
+
+      const unconfirmedCount = useMemo(() => transactions.filter(t => t.isNew).length, [transactions]);
+
+      const categoryOptions = useMemo(() => {
+        const expSet = new Set();
+        budgetItems.filter(b => b.category === '경비').forEach(b => {
+          if (b.item) expSet.add(`경비 - ${b.item}`);
         });
         const base = ['인건비', '외주비', ...Array.from(expSet), '입금'];
         transactions.forEach(tx => {
@@ -480,41 +474,122 @@
       }, [budgetItems, transactions]);
 
       const summary = useMemo(() => {
-        let totalIncome = 0;
-        let totalGrossExpense = 0;
-        let totalNetExpense = 0;
-        let totalVatExpense = 0;
-
+        let totalIncome = 0, totalGrossExpense = 0, totalNetExpense = 0, totalVatExpense = 0;
         transactions.forEach(tx => {
           tx.splits.forEach(sp => {
             const { net, vat, total, isIncome } = getSplitAmounts(sp);
-            if (isIncome) {
-              totalIncome += total;
-            } else {
-              totalGrossExpense += total;
-              totalNetExpense += net;
-              totalVatExpense += vat;
-            }
+            if (isIncome) totalIncome += total;
+            else { totalGrossExpense += total; totalNetExpense += net; totalVatExpense += vat; }
           });
         });
-
         const balance = totalIncome - totalGrossExpense;
         const rateNum = totalIncome > 0 ? (totalGrossExpense / totalIncome) * 100 : 0;
-        const rate = rateNum.toFixed(1);
-        return { totalIncome, totalGrossExpense, totalNetExpense, totalVatExpense, balance, rate, rateNum };
+        return { totalIncome, totalGrossExpense, totalNetExpense, totalVatExpense, balance, rate: rateNum.toFixed(1), rateNum };
       }, [transactions]);
 
       const getUsedAndVat = (category, item, year) => {
-        let netSum = 0;
-        let vatSum = 0;
+        let netSum = 0, vatSum = 0;
         transactions.forEach(tx => {
           if (year && !(tx.date || '').startsWith(String(year))) return;
           tx.splits.forEach(sp => {
             if (sp.category === '입금') return;
-            let matched = false;
-            if (category === '인건비') matched = sp.category === '인건비';
-            else if (category === '외주비') matched = sp.category === '외주비';
-            else if (category === '경비') matched = sp.category === `경비 - ${item}`;  if (matched) { const { net, vat } = getSplitAmounts(sp); netSum += net; vatSum += vat; } }); }); return { net: netSum, vat: vatSum }; };  const calc = useMemo(() => { const sumByCat = (cat) => { const rawRows = budgetItems.filter(b => b.category === cat); const rows = cat === '경비' ? groupSameItems(rawRows) : rawRows; const b26 = rows.reduce((s, r) => s + Number(r.b2026 \vert{}\vert{} 0), 0); const b27 = rows.reduce((s, r) => s + Number(r.b2027 \vert{}\vert{} 0), 0); return { rows, b26, b27, tot: b26 + b27 }; };  const labor = sumByCat('인건비'); const outsource = sumByCat('외주비'); const expense = sumByCat('경비');  const net26 = labor.b26 + outsource.b26 + expense.b26; const net27 = labor.b27 + outsource.b27 + expense.b27; const netTot = net26 + net27;  const admin26 = Math.round(net26 * 0.05); const admin27 = Math.round(net27 * 0.05); const adminTot = admin26 + admin27;  const profit26 = Math.round((net26 + admin26) * 0.03); const profit27 = Math.round((net27 + admin27) * 0.03); const profitTot = profit26 + profit27;  const op26 = net26 + admin26 + profit26; const op27 = net27 + admin27 + profit27; const opTot = op26 + op27;  const planVat26 = Math.round(op26 * 0.1); const planVat27 = Math.round(op27 * 0.1); const planVatTot = Math.round(opTot * 0.1);  const tot26 = op26 + planVat26; const tot27 = op27 + planVat27; const totAll = opTot + planVatTot;  const final26 = Math.floor(tot26 / 10000) * 10000; const final27 = Math.floor(tot27 / 10000) * 10000; const finalAll = Math.floor(totAll / 100000) * 100000;  const settleVatBudget26 = Math.round(net26 * 0.1); const settleVatBudget27 = Math.round(net27 * 0.1); const settleVatBudgetTot = settleVatBudget26 + settleVatBudget27;  const labor26 = getUsedAndVat('인건비', null, 2026); const labor27 = getUsedAndVat('인건비', null, 2027); const out26 = getUsedAndVat('외주비', null, 2026); const out27 = getUsedAndVat('외주비', null, 2027);  const uniqueExpItems = Array.from(new Set(expense.rows.map(r => r.item))); const exp26 = uniqueExpItems.reduce((acc, it) => { const r = getUsedAndVat('경비', it, 2026); return { net: acc.net + r.net, vat: acc.vat + r.vat }; }, { net: 0, vat: 0 }); const exp27 = uniqueExpItems.reduce((acc, it) => { const r = getUsedAndVat('경비', it, 2027); return { net: acc.net + r.net, vat: acc.vat + r.vat }; }, { net: 0, vat: 0 });  const usedNet26 = labor26.net + out26.net + exp26.net; const usedVat26 = labor26.vat + out26.vat + exp26.vat; const usedNet27 = labor27.net + out27.net + exp27.net; const usedVat27 = labor27.vat + out27.vat + exp27.vat;  const usedNetTot = usedNet26 + usedNet27; const usedVatTot = usedVat26 + usedVat27;  return { labor, outsource, expense, net26, net27, netTot, admin26, admin27, adminTot, profit26, profit27, profitTot, op26, op27, opTot, planVat26, planVat27, planVatTot, tot26, tot27, totAll, final26, final27, finalAll, settleVatBudget26, settleVatBudget27, settleVatBudgetTot, labor26, labor27, out26, out27, exp26, exp27, usedNet26, usedVat26, usedNet27, usedVat27, usedNetTot, usedVatTot }; }, [budgetItems, transactions]);  const confirmTransaction = (txId) => { const nextTx = transactions.map(tx => (tx.id === txId ? { ...tx, isNew: false } : tx)); commitChanges(budgetItems, nextTx); showToast(`연번 ${txId}번 내역이 확인 완료되었습니다.`);
+            const matched = category === '인건비' ? sp.category === '인건비'
+              : category === '외주비' ? sp.category === '외주비'
+              : sp.category === `경비 - ${item}`;
+            if (matched) {
+              const { net, vat } = getSplitAmounts(sp);
+              netSum += net; vatSum += vat;
+            }
+          });
+        });
+        return { net: netSum, vat: vatSum };
+      };
+
+      const calc = useMemo(() => {
+        const sumByCat = (cat) => {
+          const rawRows = budgetItems.filter(b => b.category === cat);
+          const rows = cat === '경비' ? groupSameItems(rawRows) : rawRows;
+          const b26 = rows.reduce((s, r) => s + Number(r.b2026 || 0), 0);
+          const b27 = rows.reduce((s, r) => s + Number(r.b2027 || 0), 0);
+          return { rows, b26, b27, tot: b26 + b27 };
+        };
+
+        const labor = sumByCat('인건비');
+        const outsource = sumByCat('외주비');
+        const expense = sumByCat('경비');
+
+        const net26 = labor.b26 + outsource.b26 + expense.b26;
+        const net27 = labor.b27 + outsource.b27 + expense.b27;
+        const netTot = net26 + net27;
+
+        const admin26 = Math.round(net26 * 0.05);
+        const admin27 = Math.round(net27 * 0.05);
+        const adminTot = admin26 + admin27;
+
+        const profit26 = Math.round((net26 + admin26) * 0.03);
+        const profit27 = Math.round((net27 + admin27) * 0.03);
+        const profitTot = profit26 + profit27;
+
+        const op26 = net26 + admin26 + profit26;
+        const op27 = net27 + admin27 + profit27;
+        const opTot = op26 + op27;
+
+        const planVat26 = Math.round(op26 * 0.1);
+        const planVat27 = Math.round(op27 * 0.1);
+        const planVatTot = Math.round(opTot * 0.1);
+
+        const tot26 = op26 + planVat26;
+        const tot27 = op27 + planVat27;
+        const totAll = opTot + planVatTot;
+
+        const final26 = Math.floor(tot26 / 10000) * 10000;
+        const final27 = Math.floor(tot27 / 10000) * 10000;
+        const finalAll = Math.floor(totAll / 100000) * 100000;
+
+        const settleVatBudget26 = Math.round(net26 * 0.1);
+        const settleVatBudget27 = Math.round(net27 * 0.1);
+        const settleVatBudgetTot = settleVatBudget26 + settleVatBudget27;
+
+        const labor26 = getUsedAndVat('인건비', null, 2026);
+        const labor27 = getUsedAndVat('인건비', null, 2027);
+        const out26 = getUsedAndVat('외주비', null, 2026);
+        const out27 = getUsedAndVat('외주비', null, 2027);
+
+        const uniqueExpItems = Array.from(new Set(expense.rows.map(r => r.item)));
+        const exp26 = uniqueExpItems.reduce((acc, it) => {
+          const r = getUsedAndVat('경비', it, 2026);
+          return { net: acc.net + r.net, vat: acc.vat + r.vat };
+        }, { net: 0, vat: 0 });
+        const exp27 = uniqueExpItems.reduce((acc, it) => {
+          const r = getUsedAndVat('경비', it, 2027);
+          return { net: acc.net + r.net, vat: acc.vat + r.vat };
+        }, { net: 0, vat: 0 });
+
+        const usedNet26 = labor26.net + out26.net + exp26.net;
+        const usedVat26 = labor26.vat + out26.vat + exp26.vat;
+        const usedNet27 = labor27.net + out27.net + exp27.net;
+        const usedVat27 = labor27.vat + out27.vat + exp27.vat;
+
+        return {
+          labor, outsource, expense,
+          net26, net27, netTot,
+          admin26, admin27, adminTot,
+          profit26, profit27, profitTot,
+          op26, op27, opTot,
+          planVat26, planVat27, planVatTot,
+          tot26, tot27, totAll,
+          final26, final27, finalAll,
+          settleVatBudget26, settleVatBudget27, settleVatBudgetTot,
+          labor26, labor27, out26, out27, exp26, exp27,
+          usedNet26, usedVat26, usedNet27, usedVat27,
+          usedNetTot: usedNet26 + usedNet27,
+          usedVatTot: usedVat26 + usedVat27
+        };
+      }, [budgetItems, transactions]);
+
+      const confirmTransaction = (txId) => {
+        commitChanges(budgetItems, transactions.map(tx => (tx.id === txId ? { ...tx, isNew: false } : tx)));
+        showToast(`연번 ${txId}번 내역이 확인 완료되었습니다.`);
       };
 
       const toggleSplitVat = (txId, subId) => {
@@ -523,9 +598,7 @@
           return {
             ...tx,
             splits: tx.splits.map(sp =>
-              sp.subId === subId
-                ? { ...sp, vatIncluded: !sp.vatIncluded, customVat: null }
-                : sp
+              sp.subId === subId ? { ...sp, vatIncluded: !sp.vatIncluded, customVat: null } : sp
             )
           };
         });
@@ -537,12 +610,8 @@
         setTxModal({
           open: true,
           form: {
-            isNew: false,
-            id: tx.id,
-            date: tx.date,
-            unconfirmed: Boolean(tx.isNew),
-            originalGrossTotal: grossSum,
-            autoDeduct: true,
+            isNew: false, id: tx.id, date: tx.date, unconfirmed: Boolean(tx.isNew),
+            originalGrossTotal: grossSum, autoDeduct: true,
             splits: tx.splits.map(sp => ({ ...sp }))
           }
         });
@@ -552,49 +621,100 @@
         setTxModal({
           open: true,
           form: {
-            isNew: true,
-            id: null,
-            date: new Date().toISOString().slice(0, 10),
-            unconfirmed: false,
-            originalGrossTotal: 0,
-            autoDeduct: false,
-            splits: [
-              {
-                subId: `new-${Date.now()}`, category: '경비 - 유지 관리비', desc: '', vendor: '', totalAmount: '', vatIncluded: false, customVat: null, method: '체크카드', note: '' } ] } }); };  const updateModalSplit = (idx, updater) => { setTxModal(prev => { const form = prev.form; const nextSplits = form.splits.map((sp, i) => (i === idx ? updater({ ...sp }) : { ...sp }));  if (!form.isNew && form.autoDeduct && idx > 0 && nextSplits.length > 1) { const otherSum = nextSplits.slice(1).reduce((s, sp) => s + (Number(sp.totalAmount) \vert{}\vert{} 0), 0); nextSplits[0] = { ...nextSplits[0], totalAmount: form.originalGrossTotal - otherSum, customVat: null }; } return { ...prev, form: { ...form, splits: nextSplits } }; }); };  const addModalSplit = () => { setTxModal(prev => { const form = prev.form; const base = form.splits[0] \vert{}\vert{} {}; const newSplit = { subId: `${form.id || 'new'}-${Date.now()}`, category: '경비 - 기타경비', desc: '', vendor: base.vendor \vert{}\vert{} '', totalAmount: '', vatIncluded: false, customVat: null, method: base.method \vert{}\vert{} '계좌이체', note: '' }; return { ...prev, form: { ...form, autoDeduct: !form.isNew ? true : form.autoDeduct, splits: [...form.splits, newSplit] } }; }); };  const removeModalSplit = (idx) => { setTxModal(prev => { const form = prev.form; if (form.splits.length <= 1) return prev; const nextSplits = form.splits.filter((_, i) => i !== idx); if (!form.isNew && form.autoDeduct && nextSplits.length >= 1) { const otherSum = nextSplits.slice(1).reduce((s, sp) => s + (Number(sp.totalAmount) \vert{}\vert{} 0), 0); nextSplits[0] = { ...nextSplits[0], totalAmount: form.originalGrossTotal - otherSum, customVat: null }; } return { ...prev, form: { ...form, splits: nextSplits } }; }); };  const saveTxModal = (markConfirmed = false) => { const { form } = txModal; const cleanedSplits = form.splits.map((sp, i) => ({ ...sp, subId: sp.subId \vert{}\vert{} `${form.id || Date.now()}-${i + 1}`, totalAmount: sp.category === '입금' ? Math.abs(Number(sp.totalAmount) \vert{}\vert{} 0) : (Number(sp.totalAmount) \vert{}\vert{} 0) }));  let nextTx; if (!form.isNew && form.id) { nextTx = transactions.map(tx => tx.id === form.id ? { id: form.id, date: form.date, isNew: markConfirmed ? false : Boolean(tx.isNew), splits: cleanedSplits } : tx ); commitChanges(budgetItems, nextTx); showToast( markConfirmed ? `연번 ${form.id}번 내역이 수정 및 확인 완료되었습니다.`
-              : `연번 ${form.id}번 내역이 저장되었습니다.` ); } else { const nextId = transactions.reduce((m, t) => Math.max(m, t.id), 0) + 1; nextTx = [ ...transactions, { id: nextId, date: form.date, isNew: false, splits: cleanedSplits.map((sp, i) => ({ ...sp, subId: `${nextId}-${i + 1}` })) } ]; commitChanges(budgetItems, nextTx); showToast(`새 사용내역(연번 ${nextId}번)이 추가되었습니다.`);
+            isNew: true, id: null, date: new Date().toISOString().slice(0, 10),
+            unconfirmed: false, originalGrossTotal: 0, autoDeduct: false,
+            splits: [{
+              subId: `new-${Date.now()}`, category: '경비 - 유지 관리비', desc: '', vendor: '',
+              totalAmount: '', vatIncluded: false, customVat: null, method: '체크카드', note: ''
+            }]
+          }
+        });
+      };
+
+      const updateModalSplit = (idx, updater) => {
+        setTxModal(prev => {
+          const form = prev.form;
+          const nextSplits = form.splits.map((sp, i) => (i === idx ? updater({ ...sp }) : { ...sp }));
+          if (!form.isNew && form.autoDeduct && idx > 0 && nextSplits.length > 1) {
+            const otherSum = nextSplits.slice(1).reduce((s, sp) => s + (Number(sp.totalAmount) || 0), 0);
+            nextSplits[0] = { ...nextSplits[0], totalAmount: form.originalGrossTotal - otherSum, customVat: null };
+          }
+          return { ...prev, form: { ...form, splits: nextSplits } };
+        });
+      };
+
+      const addModalSplit = () => {
+        setTxModal(prev => {
+          const form = prev.form;
+          const base = form.splits[0] || {};
+          return {
+            ...prev,
+            form: {
+              ...form,
+              autoDeduct: !form.isNew ? true : form.autoDeduct,
+              splits: [...form.splits, {
+                subId: `${form.id || 'new'}-${Date.now()}`, category: '경비 - 기타경비',
+                desc: '', vendor: base.vendor || '', totalAmount: '', vatIncluded: false,
+                customVat: null, method: base.method || '계좌이체', note: ''
+              }]
+            }
+          };
+        });
+      };
+
+      const removeModalSplit = (idx) => {
+        setTxModal(prev => {
+          const form = prev.form;
+          if (form.splits.length <= 1) return prev;
+          const nextSplits = form.splits.filter((_, i) => i !== idx);
+          if (!form.isNew && form.autoDeduct && nextSplits.length >= 1) {
+            const otherSum = nextSplits.slice(1).reduce((s, sp) => s + (Number(sp.totalAmount) || 0), 0);
+            nextSplits[0] = { ...nextSplits[0], totalAmount: form.originalGrossTotal - otherSum, customVat: null };
+          }
+          return { ...prev, form: { ...form, splits: nextSplits } };
+        });
+      };
+
+      const saveTxModal = (markConfirmed = false) => {
+        const { form } = txModal;
+        const cleanedSplits = form.splits.map((sp, i) => ({
+          ...sp,
+          subId: sp.subId || `${form.id || Date.now()}-${i + 1}`,
+          totalAmount: sp.category === '입금' ? Math.abs(Number(sp.totalAmount) || 0) : (Number(sp.totalAmount) || 0)
+        }));
+
+        if (!form.isNew && form.id) {
+          const nextTx = transactions.map(tx =>
+            tx.id === form.id
+              ? { id: form.id, date: form.date, isNew: markConfirmed ? false : Boolean(tx.isNew), splits: cleanedSplits }
+              : tx
+          );
+          commitChanges(budgetItems, nextTx);
+          showToast(markConfirmed ? `연번 ${form.id}번 내역이 수정 및 확인 완료되었습니다.` : `연번 ${form.id}번 내역이 저장되었습니다.`);
+        } else {
+          const nextId = transactions.reduce((m, t) => Math.max(m, t.id), 0) + 1;
+          const nextTx = [...transactions, {
+            id: nextId, date: form.date, isNew: false,
+            splits: cleanedSplits.map((sp, i) => ({ ...sp, subId: `${nextId}-${i + 1}` }))
+          }];
+          commitChanges(budgetItems, nextTx);
+          showToast(`새 사용내역(연번 ${nextId}번)이 추가되었습니다.`);
         }
         setTxModal({ open: false, form: null });
       };
 
       const saveBudget = (form) => {
         const cleanItem = (form.item || '').trim();
-        if (!cleanItem) {
-          showToast('비목명을 입력해 주세요.');
-          return;
-        }
-        const obj = {
-          ...form,
-          item: cleanItem,
-          b2026: Number(form.b2026) || 0,
-          b2027: Number(form.b2027) || 0
-        };
-
-        let nextBudget;
-        let nextTx = transactions;
-
+        if (!cleanItem) { showToast('비목명을 입력해 주세요.'); return; }
+        const obj = { ...form, item: cleanItem, b2026: Number(form.b2026) || 0, b2027: Number(form.b2027) || 0 };
+        let nextBudget, nextTx = transactions;
         if (form.id) {
           const prevItem = budgetItems.find(b => b.id === form.id);
           nextBudget = budgetItems.map(b => (b.id === form.id ? obj : b));
-
-          if (
-            prevItem &&
-            prevItem.category === '경비' &&
-            obj.category === '경비' &&
-            prevItem.item !== obj.item
-          ) {
+          if (prevItem && prevItem.category === '경비' && obj.category === '경비' && prevItem.item !== obj.item) {
             const otherSameCount = budgetItems.filter(b => b.id !== form.id && b.category === '경비' && b.item === prevItem.item).length;
             if (otherSameCount === 0) {
-              const oldCat = `경비 - ${prevItem.item}`; const newCat = `경비 - ${obj.item}`;
+              const oldCat = `경비 - ${prevItem.item}`, newCat = `경비 - ${obj.item}`;
               nextTx = transactions.map(tx => ({
                 ...tx,
                 splits: tx.splits.map(sp => (sp.category === oldCat ? { ...sp, category: newCat } : sp))
@@ -614,20 +734,14 @@
       const handleFileUpload = (e) => {
         const file = e.target.files[0];
         if (!file) return;
-        if (!window.XLSX) {
-          showToast('엑셀 라이브러리를 불러오는 중입니다. 잠시 후 다시 시도해 주세요.');
-          return;
-        }
+        if (!window.XLSX) { showToast('엑셀 라이브러리를 불러오는 중입니다. 잠시 후 다시 시도해 주세요.'); return; }
         const reader = new FileReader();
         reader.onload = (evt) => {
           try {
             const wb = window.XLSX.read(evt.target.result, { type: 'binary' });
-            const ws = wb.Sheets[wb.SheetNames[0]];
-            const rows = window.XLSX.utils.sheet_to_json(ws);
-
+            const rows = window.XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);
             let maxId = transactions.reduce((m, t) => Math.max(m, t.id), 0);
             const added = [];
-
             rows.forEach((row) => {
               const rawDate = row['거래일시'] || row['날짜'] || '';
               const dateStr = String(rawDate).slice(0, 10).replace(/\./g, '-');
@@ -636,107 +750,159 @@
               const desc = row['적요'] || row['내용'] || '통장 거래';
               const vendor = row['내용'] || row['사용처'] || row['거래점명'] || '';
               const note = row['메모'] || row['비고'] || '';
-
               if (!dateStr || (inAmt === 0 && outAmt === 0)) return;
-
               maxId += 1;
               if (inAmt > 0) {
                 added.push({
-                  id: maxId,
-                  date: dateStr,
-                  isNew: true,
-                  splits: [
-                    {
-                      subId: `${maxId}-1`, category: '입금', desc, vendor, totalAmount: inAmt, vatIncluded: false, customVat: null, method: '계좌이체', note } ] }); } else { let autoCat = '경비 - 유지 관리비'; const text = `${desc} ${vendor}${note}`;
+                  id: maxId, date: dateStr, isNew: true,
+                  splits: [{ subId: `${maxId}-1`, category: '입금', desc, vendor, totalAmount: inAmt, vatIncluded: false, customVat: null, method: '계좌이체', note }]
+                });
+              } else {
+                let autoCat = '경비 - 유지 관리비';
+                const text = `${desc} ${vendor} ${note}`;
                 if (text.includes('블랭크') || text.includes('인건비')) autoCat = '인건비';
                 else if (text.includes('고라니') || text.includes('박영민') || text.includes('용역')) autoCat = '외주비';
                 else if (text.includes('주유') || text.includes('배송') || text.includes('회의') || text.includes('수수료')) autoCat = '경비 - 기타경비';
                 else if (text.includes('홍보') || text.includes('촬영') || text.includes('다과')) autoCat = '경비 - 홍보비';
-
                 added.push({
-                  id: maxId,
-                  date: dateStr,
-                  isNew: true,
-                  splits: [
-                    {
-                      subId: `${maxId}-1`, category: autoCat, desc, vendor, totalAmount: outAmt, vatIncluded: false, customVat: null, method: text.includes('체크') ? '체크카드' : '계좌이체', note } ] }); } });  if (added.length > 0) { const nextTx = [...transactions, ...added]; commitChanges(budgetItems, nextTx); showToast(`${added.length}건의 신규 거래내역이 추가되고 서버에 저장되었습니다.`);
+                  id: maxId, date: dateStr, isNew: true,
+                  splits: [{ subId: `${maxId}-1`, category: autoCat, desc, vendor, totalAmount: outAmt, vatIncluded: false, customVat: null, method: text.includes('체크') ? '체크카드' : '계좌이체', note }]
+                });
+              }
+            });
+            if (added.length > 0) {
+              commitChanges(budgetItems, [...transactions, ...added]);
+              showToast(`${added.length}건의 신규 거래내역이 추가되고 실시간 동기화되었습니다.`);
               setActiveTab('history');
             } else {
               showToast('추가할 수 있는 유효한 거래내역을 찾지 못했습니다.');
             }
-          } catch {
-            showToast('엑셀 파일 분석 중 오류가 발생했습니다.');
-          }
+          } catch { showToast('엑셀 파일 분석 중 오류가 발생했습니다.'); }
         };
         reader.readAsBinaryString(file);
         e.target.value = '';
       };
 
       const handleExportData = () => {
-        const payload = {
-          exportedAt: new Date().toISOString(),
-          budgetItems,
-          transactions
-        };
-        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), budgetItems, transactions }, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
-        const dateTag = new Date().toISOString().slice(0, 10).replace(/-/g, '');
         a.href = url;
-        a.download = `스테이달이실_예산백업_${dateTag}.json`; a.click(); URL.revokeObjectURL(url); showToast('백업 파일(.json)이 저장되었습니다.'); };  const handleImportData = (e) => { const file = e.target.files[0]; if (!file) return; const reader = new FileReader(); reader.onload = (evt) => { try { const parsed = JSON.parse(evt.target.result); const nextBudget = Array.isArray(parsed.budgetItems) ? parsed.budgetItems : budgetItems; const nextTx = Array.isArray(parsed.transactions) ? normalizeTransactions(parsed.transactions) : transactions; commitChanges(nextBudget, nextTx); showToast('백업 데이터를 불러오고 Firebase에 저장했습니다.'); setActiveTab('status'); } catch { showToast('올바른 백업 파일(.json)이 아닙니다.'); } }; reader.readAsText(file); e.target.value = ''; };  const handleRestoreLocalSafety = () => { try { const bStr = localStorage.getItem('dal2sil_safety_backup_budget') \vert{}\vert{} localStorage.getItem('dal2sil_backup_before_fb_budget'); const tStr = localStorage.getItem('dal2sil_safety_backup_tx') \vert{}\vert{} localStorage.getItem('dal2sil_backup_before_fb_tx'); if (!tStr) { showToast('이 기기에 저장된 로컬 안전 백업이 없습니다.'); return; } const bData = bStr ? JSON.parse(bStr) : budgetItems; const tData = normalizeTransactions(JSON.parse(tStr)); setConfirmModal({ open: true, message: `이 기기의 로컬 안전 백업(${tData.length}건)을 복원하여 Firebase 서버에 저장하시겠습니까?`,
+        a.download = `스테이달이실_예산백업_${new Date().toISOString().slice(0, 10).replace(/-/g, '')}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('백업 파일(.json)이 저장되었습니다.');
+      };
+
+      const handleImportData = (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (evt) => {
+          try {
+            const parsed = JSON.parse(evt.target.result);
+            commitChanges(
+              Array.isArray(parsed.budgetItems) ? parsed.budgetItems : budgetItems,
+              Array.isArray(parsed.transactions) ? normalizeTransactions(parsed.transactions) : transactions
+            );
+            showToast('백업 데이터를 불러오고 Firebase에 반영했습니다.');
+            setActiveTab('status');
+          } catch { showToast('올바른 백업 파일(.json)이 아닙니다.'); }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      };
+
+      const handleRestoreLocalPreFb = () => {
+        try {
+          const bStr = localStorage.getItem('dal2sil_backup_before_fb_budget');
+          const tStr = localStorage.getItem('dal2sil_backup_before_fb_tx');
+          if (!tStr) { showToast('이 기기에 저장된 연동 전 로컬 백업이 없습니다.'); return; }
+          const bData = bStr ? JSON.parse(bStr) : budgetItems;
+          const tData = normalizeTransactions(JSON.parse(tStr));
+          setConfirmModal({
+            open: true,
+            message: `이 기기의 연동 전 백업(${tData.length}건)을 불러와 Firebase 클라우드에 반영하시겠습니까?`,
             onConfirm: () => {
               commitChanges(bData, tData);
-              showToast(`로컬 백업(${tData.length}건)을 복원하고 Firebase에 저장했습니다.`); setConfirmModal({ open: false, message: '', onConfirm: null }); setActiveTab('status'); } }); } catch { showToast('로컬 백업 복원 중 오류가 발생했습니다.'); } };  const filteredTx = useMemo(() => { const q = search.trim().toLowerCase(); return [...transactions] .sort((a, b) => b.id - a.id) .filter(tx => (onlyUnconfirmed ? Boolean(tx.isNew) : true)) .map(tx => { const visibleSplits = tx.splits.filter(sp => { if (filterCat !== '전체' && sp.category !== filterCat) return false; if (!q) return true; return ( String(tx.id).includes(q) \vert{}\vert{} (tx.date \vert{}\vert{} '').toLowerCase().includes(q) \vert{}\vert{} (sp.desc \vert{}\vert{} '').toLowerCase().includes(q) \vert{}\vert{} (sp.vendor \vert{}\vert{} '').toLowerCase().includes(q) \vert{}\vert{} (sp.note \vert{}\vert{} '').toLowerCase().includes(q) \vert{}\vert{} (sp.category \vert{}\vert{} '').toLowerCase().includes(q) ); }); return { ...tx, visibleSplits }; }) .filter(tx => tx.visibleSplits.length > 0); }, [transactions, search, filterCat, onlyUnconfirmed]);  const renderUsedNum = (val, activeColor = 'text-rose-600 font-bold') => { if (!val) return <span className="text-slate-300 font-normal">-</span>; return <span className={`num ${activeColor}`}>{fmt(val)}</span>;
+              showToast(`로컬 백업(${tData.length}건)을 복원하고 Firebase에 반영했습니다.`);
+              setConfirmModal({ open: false, message: '', onConfirm: null });
+              setActiveTab('status');
+            }
+          });
+        } catch { showToast('로컬 백업 복원 중 오류가 발생했습니다.'); }
       };
 
-      const renderVatNum = (val, activeColor = 'text-amber-700 font-semibold') => {
-        if (!val) return <span className="text-slate-300 font-normal">-</span>;
-        return <span className={`num ${activeColor}`}>{fmt(val)}</span>; };  const renderBudgetNum = (val, bold = false) => { if (!val) return <span className="num text-slate-300 font-normal">0</span>; return <span className={`num ${bold ? 'font-bold text-slate-900' : 'text-slate-700 font-medium'}`}>{fmt(val)}</span>;
-      };
+      const filteredTx = useMemo(() => {
+        const q = search.trim().toLowerCase();
+        return [...transactions]
+          .sort((a, b) => b.id - a.id)
+          .filter(tx => (onlyUnconfirmed ? Boolean(tx.isNew) : true))
+          .map(tx => {
+            const visibleSplits = tx.splits.filter(sp => {
+              if (filterCat !== '전체' && sp.category !== filterCat) return false;
+              if (!q) return true;
+              return (
+                String(tx.id).includes(q) || (tx.date || '').toLowerCase().includes(q) ||
+                (sp.desc || '').toLowerCase().includes(q) || (sp.vendor || '').toLowerCase().includes(q) ||
+                (sp.note || '').toLowerCase().includes(q) || (sp.category || '').toLowerCase().includes(q)
+              );
+            });
+            return { ...tx, visibleSplits };
+          })
+          .filter(tx => tx.visibleSplits.length > 0);
+      }, [transactions, search, filterCat, onlyUnconfirmed]);
 
-      // 상단 Firebase 연동 상태 배지 (클릭 시 서버에서 강제 재조회)
+      const renderUsedNum = (val, cls = 'text-rose-600 font-bold') =>
+        !val ? <span className="text-slate-300 font-normal">-</span> : <span className={`num ${cls}`}>{fmt(val)}</span>;
+      const renderVatNum = (val, cls = 'text-amber-700 font-semibold') =>
+        !val ? <span className="text-slate-300 font-normal">-</span> : <span className={`num ${cls}`}>{fmt(val)}</span>;
+      const renderBudgetNum = (val, bold = false) =>
+        !val ? <span className="num text-slate-300 font-normal">0</span> : <span className={`num ${bold ? 'font-bold text-slate-900' : 'text-slate-700 font-medium'}`}>{fmt(val)}</span>;
+
       const renderSyncBadge = () => {
         if (syncStatus === 'synced') {
           return (
-            <button
-              onClick={() => pullFromServer(true)}
-              title={lastSyncedAt ? `마지막 서버 동기화: ${lastSyncedAt} (클릭 시 강제 새로고침)` : '클릭 시 서버에서 강제 새로고침'} className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-full bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-[10px] sm:text-xs font-bold whitespace-nowrap transition" > <span className="w-2 h-2 rounded-full bg-emerald-500"></span> <span className="hidden sm:inline"> Firebase 연동됨{serverInfo.count !== null ? ` (서버 ${serverInfo.count}건)` : ''}
-              </span>
-              <span className="sm:hidden">
-                연동{serverInfo.count !== null ? `(${serverInfo.count})` : ''} </span> </button> ); } if (syncStatus === 'connecting' \vert{}\vert{} syncStatus === 'saving') { return ( <span className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[10px] sm:text-xs font-bold whitespace-nowrap"> <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span> {syncStatus === 'saving' ? '서버 저장 중...' : '서버 연결 중...'} </span> ); } if (syncStatus === 'error') { return ( <button onClick={() => { setActiveTab('upload'); showToast(`Firebase 오류: ${syncErrorMsg}`);
-              }}
-              className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-[10px] sm:text-xs font-bold whitespace-nowrap"
-            >
-              <span className="w-2 h-2 rounded-full bg-rose-500"></span>
-              연동 오류 (확인)
+            <button onClick={() => pullFromFirebaseServer(false)} title="클릭 시 Firebase 서버에서 최신 데이터를 즉시 불러옵니다"
+              className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-full bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-[10px] sm:text-xs font-bold whitespace-nowrap transition">
+              <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+              <span className="hidden sm:inline">Firebase 실시간 연동됨</span>
+              <span className="sm:hidden">실시간 연동</span>
+            </button>
+          );
+        }
+        if (syncStatus === 'connecting' || syncStatus === 'saving') {
+          return (
+            <span className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[10px] sm:text-xs font-bold whitespace-nowrap">
+              <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+              {syncStatus === 'saving' ? '저장 중...' : '연결 중...'}
+            </span>
+          );
+        }
+        if (syncStatus === 'error') {
+          return (
+            <button onClick={() => showToast(`Firebase 오류: ${syncErrorMsg}`)}
+              className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-[10px] sm:text-xs font-bold whitespace-nowrap">
+              <span className="w-2 h-2 rounded-full bg-rose-500"></span>연동 오류
             </button>
           );
         }
         return (
-          <button
-            onClick={() => setActiveTab('upload')}
-            className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-600 text-[10px] sm:text-xs font-bold whitespace-nowrap"
-          >
-            <span className="w-2 h-2 rounded-full bg-slate-400"></span>
-            로컬 모드
+          <button onClick={() => setActiveTab('upload')}
+            className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-600 text-[10px] sm:text-xs font-bold whitespace-nowrap">
+            <span className="w-2 h-2 rounded-full bg-slate-400"></span>로컬 모드
           </button>
         );
       };
 
       return (
         <div className="h-screen h-[100dvh] flex flex-col bg-slate-100 overflow-hidden safe-top">
-          {/* 상단 고정 영역 */}
           <header className="flex-none bg-white/95 backdrop-blur border-b border-slate-200 shadow-sm z-30">
             <div className="max-w-[1520px] mx-auto px-2.5 sm:px-6 py-2 sm:py-3">
-              {/* 타이틀 바 */}
               <div className="flex items-center justify-between gap-2 mb-1.5 sm:mb-2.5">
                 <div className="flex items-center gap-2 min-w-0">
-                  <div className="w-6 h-6 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl bg-slate-900 text-white flex items-center justify-center font-extrabold text-xs sm:text-sm shadow-sm flex-none">
-                    달
-                  </div>
-                  <h1 className="text-sm sm:text-lg font-extrabold text-slate-900 tracking-tight leading-none truncate">
-                    &lt;스테이달이실&gt; 예산관리
-                  </h1>
+                  <div className="w-6 h-6 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl bg-slate-900 text-white flex items-center justify-center font-extrabold text-xs sm:text-sm shadow-sm flex-none">달</div>
+                  <h1 className="text-sm sm:text-lg font-extrabold text-slate-900 tracking-tight leading-none truncate">&lt;스테이달이실&gt; 예산관리</h1>
                 </div>
                 <div className="flex items-center gap-1.5 sm:gap-2 flex-none">
                   {renderSyncBadge()}
@@ -757,13 +923,11 @@
                 </div>
               </div>
 
-              {/* 요약 카드 4개 */}
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-1.5 sm:gap-3 mb-2 sm:mb-3">
                 <div className="bg-slate-50/80 rounded-xl px-2.5 py-1.5 sm:p-3.5 border border-slate-200/90 border-l-4 border-l-blue-600">
                   <div className="text-[10px] sm:text-xs font-medium text-slate-500">총 입금액 (사업비+이자)</div>
                   <div className="num text-[13px] sm:text-xl font-extrabold text-blue-700 mt-0.5">{fmt(summary.totalIncome)}원</div>
                 </div>
-
                 <div className="bg-slate-50/80 rounded-xl px-2.5 py-1.5 sm:p-3.5 border border-slate-200/90 border-l-4 border-l-rose-500">
                   <div className="text-[10px] sm:text-xs font-medium text-slate-500">실제 사용금액 (총 지출)</div>
                   <div className="num text-[13px] sm:text-xl font-extrabold text-rose-600 mt-0.5">{fmt(summary.totalGrossExpense)}원</div>
@@ -771,37 +935,35 @@
                     공급가 <span className="font-semibold text-slate-700">{fmt(summary.totalNetExpense)}</span> · 부가세 <span className="font-semibold text-amber-700">{fmt(summary.totalVatExpense)}</span>
                   </div>
                 </div>
-
                 <div className="bg-slate-50/80 rounded-xl px-2.5 py-1.5 sm:p-3.5 border border-slate-200/90 border-l-4 border-l-emerald-500">
                   <div className="text-[10px] sm:text-xs font-medium text-slate-500">현재 통장 잔액 (계산)</div>
                   <div className="num text-[13px] sm:text-xl font-extrabold text-emerald-700 mt-0.5">{fmt(summary.balance)}원</div>
                 </div>
-
                 <div className="bg-slate-50/80 rounded-xl px-2.5 py-1.5 sm:p-3.5 border border-slate-200/90 border-l-4 border-l-indigo-600 flex flex-col justify-between">
                   <div>
                     <div className="text-[10px] sm:text-xs font-medium text-slate-500">26년 입금 대비 집행률</div>
                     <div className="num text-[13px] sm:text-xl font-extrabold text-slate-900 mt-0.5">{summary.rate}%</div>
                   </div>
                   <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden mt-1.5 hidden sm:block">
-                    <div
-                      className="h-full bg-indigo-600 rounded-full transition-all"
-                      style={{ width: `${Math.min(Math.max(summary.rateNum, 0), 100)}\%` }} /> </div> </div> </div>  {/* 4개 탭 메뉴 */} <nav className="grid grid-cols-4 gap-1 sm:gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200/80"> {[ { id: 'plan', label: '예산계획' }, { id: 'status', label: '예산현황' }, { id: 'history', label: `사용내역 (${transactions.length})`, badge: unconfirmedCount },
+                    <div className="h-full bg-indigo-600 rounded-full transition-all" style={{ width: `${Math.min(Math.max(summary.rateNum, 0), 100)}%` }} />
+                  </div>
+                </div>
+              </div>
+
+              <nav className="grid grid-cols-4 gap-1 sm:gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200/80">
+                {[
+                  { id: 'plan', label: '예산계획' },
+                  { id: 'status', label: '예산현황' },
+                  { id: 'history', label: `사용내역 (${transactions.length})`, badge: unconfirmedCount },
                   { id: 'upload', label: '파일연동' }
                 ].map(tab => (
-                  <button
-                    key={tab.id}
-                    onClick={() => setActiveTab(tab.id)}
+                  <button key={tab.id} onClick={() => setActiveTab(tab.id)}
                     className={`py-1.5 sm:py-2 text-[11px] sm:text-sm font-bold rounded-lg transition whitespace-nowrap flex items-center justify-center gap-1 ${
-                      activeTab === tab.id
-                        ? 'bg-slate-900 text-white shadow-sm'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
-                    }`}
-                  >
+                      activeTab === tab.id ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
+                    }`}>
                     <span>{tab.label}</span>
                     {tab.badge > 0 && (
-                      <span className="px-1.5 py-0.5 rounded-full bg-yellow-300 text-slate-900 text-[10px] font-extrabold leading-none">
-                        {tab.badge}
-                      </span>
+                      <span className="px-1.5 py-0.5 rounded-full bg-yellow-300 text-slate-900 text-[10px] font-extrabold leading-none">{tab.badge}</span>
                     )}
                   </button>
                 ))}
@@ -809,27 +971,19 @@
             </div>
           </header>
 
-          {/* 하단 컨텐츠 영역 */}
           <main className="flex-1 min-h-0 max-w-[1520px] w-full mx-auto px-2 sm:px-6 pt-2 sm:pt-3.5 safe-bottom flex flex-col animate-fade-in">
-
-            {/* 1. 예산계획 탭 */}
             {activeTab === 'plan' && (
               <div className="bg-white rounded-xl sm:rounded-2xl border border-slate-200 shadow-sm flex-1 min-h-0 flex flex-col overflow-hidden">
                 <div className="flex-none px-3 py-2.5 sm:px-5 sm:py-3.5 border-b border-slate-200 flex items-center justify-between gap-2 bg-white">
                   <div className="min-w-0">
                     <h2 className="text-xs sm:text-base font-extrabold text-slate-900 truncate">2026–2027 운영 예산계획</h2>
-                    <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5 hidden sm:block">
-                      확정된 연도별 운영 예산안입니다. 항목을 추가·수정하면 예산현황과 사용내역에 즉시 반영됩니다.
-                    </p>
+                    <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5 hidden sm:block">확정된 연도별 운영 예산안입니다. 항목을 추가·수정하면 예산현황과 사용내역에 즉시 반영됩니다.</p>
                   </div>
-                  <button
-                    onClick={() => setBudgetModal({ open: true, data: { category: '경비', item: '', detail: '', b2026: 0, b2027: 0 } })}
-                    className="px-2.5 sm:px-3.5 py-1.5 sm:py-2 bg-slate-900 text-white text-[11px] sm:text-xs font-bold rounded-lg hover:bg-slate-800 whitespace-nowrap shadow-sm flex-none"
-                  >
+                  <button onClick={() => setBudgetModal({ open: true, data: { category: '경비', item: '', detail: '', b2026: 0, b2027: 0 } })}
+                    className="px-2.5 sm:px-3.5 py-1.5 sm:py-2 bg-slate-900 text-white text-[11px] sm:text-xs font-bold rounded-lg hover:bg-slate-800 whitespace-nowrap shadow-sm flex-none">
                     + 예산항목 추가
                   </button>
                 </div>
-
                 <div className="flex-1 min-h-0 overflow-auto">
                   <table className="w-full text-[11px] sm:text-[13.5px] border-separate border-spacing-0 min-w-[680px] sm:min-w-[820px]">
                     <thead>
@@ -849,51 +1003,43 @@
                       </tr>
                     </thead>
                     <tbody>
-                      {[
-                        { label: '인건비', data: calc.labor },
-                        { label: '외주비', data: calc.outsource },
-                        { label: '경비', data: calc.expense }
-                      ].map(sec => (
+                      {[{ label: '인건비', data: calc.labor }, { label: '외주비', data: calc.outsource }, { label: '경비', data: calc.expense }].map(sec => (
                         <React.Fragment key={sec.label}>
                           {sec.data.rows.map((row, idx) => (
                             <tr key={row.id} className="bg-white hover:bg-blue-50/40 transition-colors">
                               {idx === 0 && (
-                                <td
-                                  rowSpan={sec.data.rows.length + 1}
-                                  className={`py-2 px-2 sm:px-3 text-center font-extrabold border-r border-slate-200 border-b-2 border-b-slate-300 whitespace-nowrap ${getSectionCellStyle(sec.label)}`} > {sec.label} </td> )} <td onClick={() => setBudgetModal({ open: true, data: row })} className="py-2 sm:py-2.5 px-2.5 sm:px-4 border-b border-slate-200/80 border-r border-r-slate-100 font-bold text-slate-800 cursor-pointer hover:text-indigo-600 whitespace-nowrap" > {row.item} </td> <td className="py-2 sm:py-2.5 px-2.5 sm:px-4 border-b border-slate-200/80 border-r-2 border-r-slate-300 text-slate-600 whitespace-nowrap"> {row.detail} </td> <td className="py-2 sm:py-2.5 px-2.5 sm:px-4 text-right border-b border-slate-200/80 border-r border-r-slate-100 whitespace-nowrap"> {renderBudgetNum(row.b2026)} </td> <td className="py-2 sm:py-2.5 px-2.5 sm:px-4 text-right border-b border-slate-200/80 border-r-2 border-r-slate-300 whitespace-nowrap"> {renderBudgetNum(row.b2027)} </td> <td className="py-2 sm:py-2.5 px-2.5 sm:px-4 text-right border-b border-slate-200/80 border-r border-r-slate-100 bg-slate-50/50 whitespace-nowrap"> {renderBudgetNum(row.b2026 + row.b2027, true)} </td> <td className="py-1.5 sm:py-2 px-2.5 sm:px-4 text-center border-b border-slate-200/80 whitespace-nowrap"> <div className="inline-flex items-center gap-1 sm:gap-1.5"> <button onClick={() => setBudgetModal({ open: true, data: row })} className="px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] sm:text-xs font-semibold transition" > 수정 </button> <button onClick={() => setConfirmModal({ open: true, message: `[${row.category} - ${row.item} (${row.detail})] 예산 항목을 삭제하시겠습니까?`,
-                                      onConfirm: () => {
-                                        const nextBudget = budgetItems.filter(b => b.id !== row.id);
-                                        commitChanges(nextBudget, transactions);
-                                        showToast('예산 항목이 삭제되었습니다.');
-                                        setConfirmModal({ open: false, message: '', onConfirm: null });
-                                      }
-                                    })}
-                                    className="px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md bg-white border border-slate-200 hover:bg-rose-50 hover:border-rose-200 text-slate-500 hover:text-rose-600 text-[10px] sm:text-xs font-semibold transition"
-                                  >
-                                    삭제
-                                  </button>
+                                <td rowSpan={sec.data.rows.length + 1} className={`py-2 px-2 sm:px-3 text-center font-extrabold border-r border-slate-200 border-b-2 border-b-slate-300 whitespace-nowrap ${getSectionCellStyle(sec.label)}`}>{sec.label}</td>
+                              )}
+                              <td onClick={() => setBudgetModal({ open: true, data: row })} className="py-2 sm:py-2.5 px-2.5 sm:px-4 border-b border-slate-200/80 border-r border-r-slate-100 font-bold text-slate-800 cursor-pointer hover:text-indigo-600 whitespace-nowrap">{row.item}</td>
+                              <td className="py-2 sm:py-2.5 px-2.5 sm:px-4 border-b border-slate-200/80 border-r-2 border-r-slate-300 text-slate-600 whitespace-nowrap">{row.detail}</td>
+                              <td className="py-2 sm:py-2.5 px-2.5 sm:px-4 text-right border-b border-slate-200/80 border-r border-r-slate-100 whitespace-nowrap">{renderBudgetNum(row.b2026)}</td>
+                              <td className="py-2 sm:py-2.5 px-2.5 sm:px-4 text-right border-b border-slate-200/80 border-r-2 border-r-slate-300 whitespace-nowrap">{renderBudgetNum(row.b2027)}</td>
+                              <td className="py-2 sm:py-2.5 px-2.5 sm:px-4 text-right border-b border-slate-200/80 border-r border-r-slate-100 bg-slate-50/50 whitespace-nowrap">{renderBudgetNum(row.b2026 + row.b2027, true)}</td>
+                              <td className="py-1.5 sm:py-2 px-2.5 sm:px-4 text-center border-b border-slate-200/80 whitespace-nowrap">
+                                <div className="inline-flex items-center gap-1 sm:gap-1.5">
+                                  <button onClick={() => setBudgetModal({ open: true, data: row })} className="px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] sm:text-xs font-semibold transition">수정</button>
+                                  <button onClick={() => setConfirmModal({
+                                    open: true,
+                                    message: `[${row.category} - ${row.item} (${row.detail})] 예산 항목을 삭제하시겠습니까?`,
+                                    onConfirm: () => {
+                                      commitChanges(budgetItems.filter(b => b.id !== row.id), transactions);
+                                      showToast('예산 항목이 삭제되었습니다.');
+                                      setConfirmModal({ open: false, message: '', onConfirm: null });
+                                    }
+                                  })} className="px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md bg-white border border-slate-200 hover:bg-rose-50 hover:border-rose-200 text-slate-500 hover:text-rose-600 text-[10px] sm:text-xs font-semibold transition">삭제</button>
                                 </div>
                               </td>
                             </tr>
                           ))}
                           <tr className="bg-slate-100/90 font-bold text-slate-900">
-                            <td colSpan={2} className="py-2 sm:py-2.5 px-2.5 sm:px-4 text-center border-t border-slate-300 border-b-2 border-b-slate-300 border-r-2 border-r-slate-300">
-                              {sec.label} 소계
-                            </td>
-                            <td className="num py-2 sm:py-2.5 px-2.5 sm:px-4 text-right border-t border-slate-300 border-b-2 border-b-slate-300 border-r border-r-slate-200 text-indigo-900">
-                              {fmt(sec.data.b26)}
-                            </td>
-                            <td className="num py-2 sm:py-2.5 px-2.5 sm:px-4 text-right border-t border-slate-300 border-b-2 border-b-slate-300 border-r-2 border-r-slate-300 text-indigo-900">
-                              {fmt(sec.data.b27)}
-                            </td>
-                            <td className="num py-2 sm:py-2.5 px-2.5 sm:px-4 text-right border-t border-slate-300 border-b-2 border-b-slate-300 border-r border-r-slate-200 text-indigo-950 font-extrabold">
-                              {fmt(sec.data.tot)}
-                            </td>
+                            <td colSpan={2} className="py-2 sm:py-2.5 px-2.5 sm:px-4 text-center border-t border-slate-300 border-b-2 border-b-slate-300 border-r-2 border-r-slate-300">{sec.label} 소계</td>
+                            <td className="num py-2 sm:py-2.5 px-2.5 sm:px-4 text-right border-t border-slate-300 border-b-2 border-b-slate-300 border-r border-r-slate-200 text-indigo-900">{fmt(sec.data.b26)}</td>
+                            <td className="num py-2 sm:py-2.5 px-2.5 sm:px-4 text-right border-t border-slate-300 border-b-2 border-b-slate-300 border-r-2 border-r-slate-300 text-indigo-900">{fmt(sec.data.b27)}</td>
+                            <td className="num py-2 sm:py-2.5 px-2.5 sm:px-4 text-right border-t border-slate-300 border-b-2 border-b-slate-300 border-r border-r-slate-200 text-indigo-950 font-extrabold">{fmt(sec.data.tot)}</td>
                             <td className="py-2 sm:py-2.5 px-2.5 sm:px-4 border-t border-slate-300 border-b-2 border-b-slate-300"></td>
                           </tr>
                         </React.Fragment>
                       ))}
-
                       <tr className="bg-slate-200/80 font-extrabold text-slate-900">
                         <td colSpan={3} className="py-2.5 sm:py-3 px-2.5 sm:px-4 text-center border-b border-slate-300 border-r-2 border-r-slate-300">순 원가 합계</td>
                         <td className="num py-2.5 sm:py-3 px-2.5 sm:px-4 text-right border-b border-slate-300 border-r border-r-slate-200">{fmt(calc.net26)}</td>
@@ -949,22 +1095,14 @@
               </div>
             )}
 
-            {/* 2. 예산현황 탭 */}
             {activeTab === 'status' && (
               <div className="bg-white rounded-xl sm:rounded-2xl border border-slate-200 shadow-sm flex-1 min-h-0 flex flex-col overflow-hidden">
                 <div className="flex-none px-3 py-2.5 sm:px-5 sm:py-3.5 border-b border-slate-200 flex items-center justify-between gap-2 bg-white">
                   <div className="min-w-0">
                     <h2 className="text-xs sm:text-base font-extrabold text-slate-900 truncate">2026–2027 정산 예산현황 (인건비 · 외주비 · 경비)</h2>
-                    <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5 hidden sm:block">
-                      사용내역의 공급가액(사용금액)과 부가세가 실시간 분리 반영됩니다. 비목명을 클릭하면 예산을 바로 수정할 수 있습니다.
-                    </p>
+                    <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5 hidden sm:block">사용내역의 공급가액(사용금액)과 부가세가 실시간 분리 반영됩니다. 비목명을 클릭하면 예산을 바로 수정할 수 있습니다.</p>
                   </div>
-                  <button
-                    onClick={() => setActiveTab('plan')}
-                    className="px-2.5 sm:px-3 py-1.5 bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 text-[11px] sm:text-xs font-bold rounded-lg transition whitespace-nowrap flex-none"
-                  >
-                    예산계획 관리 →
-                  </button>
+                  <button onClick={() => setActiveTab('plan')} className="px-2.5 sm:px-3 py-1.5 bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 text-[11px] sm:text-xs font-bold rounded-lg transition whitespace-nowrap flex-none">예산계획 관리 →</button>
                 </div>
 
                 <div className="flex-1 min-h-0 overflow-auto">
@@ -980,15 +1118,12 @@
                         <th className="sticky top-7 sm:top-9 z-20 py-2 sm:py-2.5 px-2 sm:px-2.5 text-center font-bold bg-slate-100 border-b-2 border-slate-300 border-r border-r-slate-200 w-14 sm:w-16 whitespace-nowrap">구분</th>
                         <th className="sticky top-7 sm:top-9 z-20 py-2 sm:py-2.5 px-2.5 sm:px-3.5 text-left font-bold bg-slate-100 border-b-2 border-slate-300 border-r border-r-slate-200 whitespace-nowrap">비목</th>
                         <th className="sticky top-7 sm:top-9 z-20 py-2 sm:py-2.5 px-2.5 sm:px-3.5 text-left font-bold bg-slate-100 border-b-2 border-slate-300 border-r-2 border-r-slate-300 whitespace-nowrap">세부 내용</th>
-
                         <th className="sticky top-7 sm:top-9 z-20 py-2 sm:py-2.5 px-2 sm:px-3 text-right font-bold bg-slate-100 border-b-2 border-slate-300 border-r border-r-slate-200 whitespace-nowrap">26년 예산</th>
                         <th className="sticky top-7 sm:top-9 z-20 py-2 sm:py-2.5 px-2 sm:px-3 text-right font-bold bg-rose-50/90 text-rose-800 border-b-2 border-slate-300 border-r border-r-slate-200 whitespace-nowrap">26년 사용</th>
                         <th className="sticky top-7 sm:top-9 z-20 py-2 sm:py-2.5 px-2 sm:px-3 text-right font-bold bg-amber-50/90 text-amber-900 border-b-2 border-slate-300 border-r-2 border-r-slate-300 whitespace-nowrap">26년 부가세</th>
-
                         <th className="sticky top-7 sm:top-9 z-20 py-2 sm:py-2.5 px-2 sm:px-3 text-right font-bold bg-slate-100 border-b-2 border-slate-300 border-r border-r-slate-200 whitespace-nowrap">27년 예산</th>
                         <th className="sticky top-7 sm:top-9 z-20 py-2 sm:py-2.5 px-2 sm:px-3 text-right font-bold bg-rose-50/90 text-rose-800 border-b-2 border-slate-300 border-r border-r-slate-200 whitespace-nowrap">27년 사용</th>
                         <th className="sticky top-7 sm:top-9 z-20 py-2 sm:py-2.5 px-2 sm:px-3 text-right font-bold bg-amber-50/90 text-amber-900 border-b-2 border-slate-300 border-r-2 border-r-slate-300 whitespace-nowrap">27년 부가세</th>
-
                         <th className="sticky top-7 sm:top-9 z-20 py-2 sm:py-2.5 px-2 sm:px-3 text-right font-bold bg-slate-200/70 text-slate-900 border-b-2 border-slate-300 border-r border-r-slate-200 whitespace-nowrap">총 예산</th>
                         <th className="sticky top-7 sm:top-9 z-20 py-2 sm:py-2.5 px-2 sm:px-3 text-right font-bold bg-rose-100/80 text-rose-900 border-b-2 border-slate-300 border-r border-r-slate-200 whitespace-nowrap">총 사용</th>
                         <th className="sticky top-7 sm:top-9 z-20 py-2 sm:py-2.5 px-2 sm:px-3 text-right font-bold bg-amber-100/80 text-amber-950 border-b-2 border-slate-300 border-r border-r-slate-200 whitespace-nowrap">총 부가세</th>
@@ -997,49 +1132,542 @@
                       </tr>
                     </thead>
                     <tbody>
-                      {/* 인건비 섹션 */}
-                      {calc.labor.rows.map((row, idx) => {
-                        const totUsed = calc.labor26.net + calc.labor27.net;
-                        const totVat = calc.labor26.vat + calc.labor27.vat;
-                        const remain = calc.labor.tot - totUsed;
-                        const isLast = idx === calc.labor.rows.length - 1;
-                        const bBorder = isLast ? 'border-b border-slate-300' : 'border-b border-slate-200/70';
+                      {[
+                        { label: '인건비', plan: calc.labor, u26: calc.labor26, u27: calc.labor27 },
+                        { label: '외주비', plan: calc.outsource, u26: calc.out26, u27: calc.out27 }
+                      ].map(sec => {
+                        const totUsed = sec.u26.net + sec.u27.net;
+                        const totVat = sec.u26.vat + sec.u27.vat;
+                        const remain = sec.plan.tot - totUsed;
+                        return (
+                          <React.Fragment key={sec.label}>
+                            {sec.plan.rows.map((row, idx) => {
+                              const isLast = idx === sec.plan.rows.length - 1;
+                              const bBorder = isLast ? 'border-b border-slate-300' : 'border-b border-slate-200/70';
+                              return (
+                                <tr key={row.id} className="bg-white hover:bg-blue-50/30 transition-colors">
+                                  {idx === 0 && (
+                                    <td rowSpan={sec.plan.rows.length + 1} className={`py-2 px-2 sm:px-2.5 text-center font-extrabold border-r border-slate-200 border-b-2 border-b-slate-300 ${getSectionCellStyle(sec.label)}`}>{sec.label}</td>
+                                  )}
+                                  <td onClick={() => setBudgetModal({ open: true, data: row })} className={`py-1.5 sm:py-2 px-2.5 sm:px-3.5 border-r border-r-slate-100 font-bold text-slate-800 cursor-pointer hover:text-indigo-600 whitespace-nowrap ${bBorder}`}>{row.item}</td>
+                                  <td className={`py-1.5 sm:py-2 px-2.5 sm:px-3.5 border-r-2 border-r-slate-300 text-slate-500 whitespace-nowrap ${bBorder}`}>{row.detail}</td>
+                                  <td className={`py-1.5 sm:py-2 px-2 sm:px-3 text-right border-r border-r-slate-100 whitespace-nowrap ${bBorder}`}>{renderBudgetNum(row.b2026)}</td>
+                                  {idx === 0 && (
+                                    <>
+                                      <td rowSpan={sec.plan.rows.length} className="py-1.5 sm:py-2 px-2 sm:px-3 text-right border-b border-slate-300 border-r border-r-slate-100 align-middle whitespace-nowrap bg-white">
+                                        {renderUsedNum(sec.u26.net)}
+                                        <div className="text-[9.5px] sm:text-[10px] text-slate-400 font-medium mt-0.5">통합 정산</div>
+                                      </td>
+                                      <td rowSpan={sec.plan.rows.length} className="py-1.5 sm:py-2 px-2 sm:px-3 text-right border-b border-slate-300 border-r-2 border-r-slate-300 align-middle whitespace-nowrap bg-white">{renderVatNum(sec.u26.vat)}</td>
+                                    </>
+                                  )}
+                                  <td className={`py-1.5 sm:py-2 px-2 sm:px-3 text-right border-r border-r-slate-100 whitespace-nowrap ${bBorder}`}>{renderBudgetNum(row.b2027)}</td>
+                                  {idx === 0 && (
+                                    <>
+                                      <td rowSpan={sec.plan.rows.length} className="py-1.5 sm:py-2 px-2 sm:px-3 text-right border-b border-slate-300 border-r border-r-slate-100 align-middle whitespace-nowrap bg-white">{renderUsedNum(sec.u27.net)}</td>
+                                      <td rowSpan={sec.plan.rows.length} className="py-1.5 sm:py-2 px-2 sm:px-3 text-right border-b border-slate-300 border-r-2 border-r-slate-300 align-middle whitespace-nowrap bg-white">{renderVatNum(sec.u27.vat)}</td>
+                                    </>
+                                  )}
+                                  <td className={`py-1.5 sm:py-2 px-2 sm:px-3 text-right border-r border-r-slate-100 bg-slate-50/50 whitespace-nowrap ${bBorder}`}>{renderBudgetNum(row.b2026 + row.b2027, true)}</td>
+                                  {idx === 0 && (
+                                    <>
+                                      <td rowSpan={sec.plan.rows.length} className="py-1.5 sm:py-2 px-2 sm:px-3 text-right border-b border-slate-300 border-r border-r-slate-100 align-middle whitespace-nowrap bg-white">{renderUsedNum(totUsed)}</td>
+                                      <td rowSpan={sec.plan.rows.length} className="py-1.5 sm:py-2 px-2 sm:px-3 text-right border-b border-slate-300 border-r border-r-slate-100 align-middle whitespace-nowrap bg-white">{renderVatNum(totVat)}</td>
+                                      <td rowSpan={sec.plan.rows.length} className={`num py-1.5 sm:py-2 px-2 sm:px-3 text-right border-b border-slate-300 border-r border-r-slate-100 font-bold align-middle whitespace-nowrap bg-white ${remain < 0 ? 'text-rose-600' : 'text-emerald-700'}`}>{fmt(remain)}</td>
+                                      <td rowSpan={sec.plan.rows.length} className="py-1.5 sm:py-2 px-2 sm:px-3 text-right border-b border-slate-300 align-middle whitespace-nowrap bg-white"><RateCell used={totUsed} budget={sec.plan.tot} /></td>
+                                    </>
+                                  )}
+                                </tr>
+                              );
+                            })}
+                            <tr className="bg-slate-100/95 font-bold text-slate-900">
+                              <td colSpan={2} className="py-2 sm:py-2.5 px-2.5 sm:px-3.5 text-center border-b-2 border-slate-300 border-r-2 border-r-slate-300">{sec.label} 소계</td>
+                              <td className="num py-2 sm:py-2.5 px-2 sm:px-3 text-right border-b-2 border-slate-300 border-r border-r-slate-200">{fmt(sec.plan.b26)}</td>
+                              <td className="py-2 sm:py-2.5 px-2 sm:px-3 text-right border-b-2 border-slate-300 border-r border-r-slate-200">{renderUsedNum(sec.u26.net, 'text-rose-700 font-extrabold')}</td>
+                              <td className="py-2 sm:py-2.5 px-2 sm:px-3 text-right border-b-2 border-slate-300 border-r-2 border-r-slate-300">{renderVatNum(sec.u26.vat, 'text-amber-800 font-bold')}</td>
+                              <td className="num py-2 sm:py-2.5 px-2 sm:px-3 text-right border-b-2 border-slate-300 border-r border-r-slate-200">{fmt(sec.plan.b27)}</td>
+                              <td className="py-2 sm:py-2.5 px-2 sm:px-3 text-right border-b-2 border-slate-300 border-r border-r-slate-200">{renderUsedNum(sec.u27.net, 'text-rose-700 font-extrabold')}</td>
+                              <td className="py-2 sm:py-2.5 px-2 sm:px-3 text-right border-b-2 border-slate-300 border-r-2 border-r-slate-300">{renderVatNum(sec.u27.vat, 'text-amber-800 font-bold')}</td>
+                              <td className="num py-2 sm:py-2.5 px-2 sm:px-3 text-right border-b-2 border-slate-300 border-r border-r-slate-200 font-extrabold">{fmt(sec.plan.tot)}</td>
+                              <td className="py-2 sm:py-2.5 px-2 sm:px-3 text-right border-b-2 border-slate-300 border-r border-r-slate-200">{renderUsedNum(totUsed, 'text-rose-700 font-extrabold')}</td>
+                              <td className="py-2 sm:py-2.5 px-2 sm:px-3 text-right border-b-2 border-slate-300 border-r border-r-slate-200">{renderVatNum(totVat, 'text-amber-800 font-bold')}</td>
+                              <td className="num py-2 sm:py-2.5 px-2 sm:px-3 text-right border-b-2 border-slate-300 border-r border-r-slate-200 text-emerald-800 font-extrabold">{fmt(remain)}</td>
+                              <td className="num py-2 sm:py-2.5 px-2 sm:px-3 text-right border-b-2 border-slate-300 text-slate-900 font-extrabold">{sec.plan.tot > 0 ? ((totUsed / sec.plan.tot) * 100).toFixed(1) : '0.0'}%</td>
+                            </tr>
+                          </React.Fragment>
+                        );
+                      })}
+
+                      {calc.expense.rows.map((row, idx) => {
+                        const isFirstOfItem = idx === 0 || calc.expense.rows[idx - 1].item !== row.item;
+                        const sameItemRows = calc.expense.rows.filter(r => r.item === row.item);
+                        const itemTotBudget = sameItemRows.reduce((s, r) => s + r.b2026 + r.b2027, 0);
+                        const u26 = getUsedAndVat('경비', row.item, 2026);
+                        const u27 = getUsedAndVat('경비', row.item, 2027);
+                        const uNetTot = u26.net + u27.net, uVatTot = u26.vat + u27.vat, remain = itemTotBudget - uNetTot;
+                        const isLastRow = idx === calc.expense.rows.length - 1;
+                        const isLastOfGroup = idx + sameItemRows.length === calc.expense.rows.length;
+                        const cellBorderB = isLastRow ? 'border-b border-slate-300' : 'border-b border-slate-200/70';
+                        const mergedBorderB = isLastOfGroup ? 'border-b border-slate-300' : 'border-b border-slate-200/70';
 
                         return (
                           <tr key={row.id} className="bg-white hover:bg-blue-50/30 transition-colors">
                             {idx === 0 && (
-                              <td rowSpan={calc.labor.rows.length + 1} className={`py-2 px-2 sm:px-2.5 text-center font-extrabold border-r border-slate-200 border-b-2 border-b-slate-300 ${getSectionCellStyle('인건비')}`}>
-                                인건비
+                              <td rowSpan={calc.expense.rows.length + 1} className={`py-2 px-2 sm:px-2.5 text-center font-extrabold border-r border-slate-200 border-b-2 border-b-slate-300 ${getSectionCellStyle('경비')}`}>경비</td>
+                            )}
+                            <td onClick={() => setBudgetModal({ open: true, data: row })} className={`py-1.5 sm:py-2 px-2.5 sm:px-3.5 border-r border-r-slate-100 font-bold text-slate-800 cursor-pointer hover:text-indigo-600 whitespace-nowrap ${cellBorderB}`}>{row.item}</td>
+                            <td className={`py-1.5 sm:py-2 px-2.5 sm:px-3.5 border-r-2 border-r-slate-300 text-slate-500 whitespace-nowrap ${cellBorderB}`}>{row.detail}</td>
+                            <td className={`py-1.5 sm:py-2 px-2 sm:px-3 text-right border-r border-r-slate-100 whitespace-nowrap ${cellBorderB}`}>{renderBudgetNum(row.b2026)}</td>
+                            {isFirstOfItem && (
+                              <>
+                                <td rowSpan={sameItemRows.length} className={`py-1.5 sm:py-2 px-2 sm:px-3 text-right border-r border-r-slate-100 align-middle whitespace-nowrap bg-white ${mergedBorderB}`}>{renderUsedNum(u26.net)}</td>
+                                <td rowSpan={sameItemRows.length} className={`py-1.5 sm:py-2 px-2 sm:px-3 text-right border-r-2 border-r-slate-300 align-middle whitespace-nowrap bg-white ${mergedBorderB}`}>{renderVatNum(u26.vat)}</td>
+                              </>
+                            )}
+                            <td className={`py-1.5 sm:py-2 px-2 sm:px-3 text-right border-r border-r-slate-100 whitespace-nowrap ${cellBorderB}`}>{renderBudgetNum(row.b2027)}</td>
+                            {isFirstOfItem && (
+                              <>
+                                <td rowSpan={sameItemRows.length} className={`py-1.5 sm:py-2 px-2 sm:px-3 text-right border-r border-r-slate-100 align-middle whitespace-nowrap bg-white ${mergedBorderB}`}>{renderUsedNum(u27.net)}</td>
+                                <td rowSpan={sameItemRows.length} className={`py-1.5 sm:py-2 px-2 sm:px-3 text-right border-r-2 border-r-slate-300 align-middle whitespace-nowrap bg-white ${mergedBorderB}`}>{renderVatNum(u27.vat)}</td>
+                              </>
+                            )}
+                            <td className={`py-1.5 sm:py-2 px-2 sm:px-3 text-right border-r border-r-slate-100 bg-slate-50/50 whitespace-nowrap ${cellBorderB}`}>{renderBudgetNum(row.b2026 + row.b2027, true)}</td>
+                            {isFirstOfItem && (
+                              <>
+                                <td rowSpan={sameItemRows.length} className={`py-1.5 sm:py-2 px-2 sm:px-3 text-right border-r border-r-slate-100 align-middle whitespace-nowrap bg-white ${mergedBorderB}`}>{renderUsedNum(uNetTot)}</td>
+                                <td rowSpan={sameItemRows.length} className={`py-1.5 sm:py-2 px-2 sm:px-3 text-right border-r border-r-slate-100 align-middle whitespace-nowrap bg-white ${mergedBorderB}`}>{renderVatNum(uVatTot)}</td>
+                                <td rowSpan={sameItemRows.length} className={`num py-1.5 sm:py-2 px-2 sm:px-3 text-right border-r border-r-slate-100 align-middle whitespace-nowrap bg-white ${mergedBorderB} ${remain < 0 ? 'text-rose-600 font-extrabold' : 'text-emerald-700 font-bold'}`}>{fmt(remain)}</td>
+                                <td rowSpan={sameItemRows.length} className={`py-1.5 sm:py-2 px-2 sm:px-3 text-right align-middle whitespace-nowrap bg-white ${mergedBorderB}`}><RateCell used={uNetTot} budget={itemTotBudget} /></td>
+                              </>
+                            )}
+                          </tr>
+                        );
+                      })}
+                      <tr className="bg-slate-100/95 font-bold text-slate-900">
+                        <td colSpan={2} className="py-2 sm:py-2.5 px-2.5 sm:px-3.5 text-center border-b-2 border-slate-300 border-r-2 border-r-slate-300">경비 소계</td>
+                        <td className="num py-2 sm:py-2.5 px-2 sm:px-3 text-right border-b-2 border-slate-300 border-r border-r-slate-200">{fmt(calc.expense.b26)}</td>
+                        <td className="py-2 sm:py-2.5 px-2 sm:px-3 text-right border-b-2 border-slate-300 border-r border-r-slate-200">{renderUsedNum(calc.exp26.net, 'text-rose-700 font-extrabold')}</td>
+                        <td className="py-2 sm:py-2.5 px-2 sm:px-3 text-right border-b-2 border-slate-300 border-r-2 border-r-slate-300">{renderVatNum(calc.exp26.vat, 'text-amber-800 font-bold')}</td>
+                        <td className="num py-2 sm:py-2.5 px-2 sm:px-3 text-right border-b-2 border-slate-300 border-r border-r-slate-200">{fmt(calc.expense.b27)}</td>
+                        <td className="py-2 sm:py-2.5 px-2 sm:px-3 text-right border-b-2 border-slate-300 border-r border-r-slate-200">{renderUsedNum(calc.exp27.net, 'text-rose-700 font-extrabold')}</td>
+                        <td className="py-2 sm:py-2.5 px-2 sm:px-3 text-right border-b-2 border-slate-300 border-r-2 border-r-slate-300">{renderVatNum(calc.exp27.vat, 'text-amber-800 font-bold')}</td>
+                        <td className="num py-2 sm:py-2.5 px-2 sm:px-3 text-right border-b-2 border-slate-300 border-r border-r-slate-200 font-extrabold">{fmt(calc.expense.tot)}</td>
+                        <td className="py-2 sm:py-2.5 px-2 sm:px-3 text-right border-b-2 border-slate-300 border-r border-r-slate-200">{renderUsedNum(calc.exp26.net + calc.exp27.net, 'text-rose-700 font-extrabold')}</td>
+                        <td className="py-2 sm:py-2.5 px-2 sm:px-3 text-right border-b-2 border-slate-300 border-r border-r-slate-200">{renderVatNum(calc.exp26.vat + calc.exp27.vat, 'text-amber-800 font-bold')}</td>
+                        <td className="num py-2 sm:py-2.5 px-2 sm:px-3 text-right border-b-2 border-slate-300 border-r border-r-slate-200 text-emerald-800 font-extrabold">{fmt(calc.expense.tot - (calc.exp26.net + calc.exp27.net))}</td>
+                        <td className="num py-2 sm:py-2.5 px-2 sm:px-3 text-right border-b-2 border-slate-300 text-slate-900 font-extrabold">{calc.expense.tot > 0 ? (((calc.exp26.net + calc.exp27.net) / calc.expense.tot) * 100).toFixed(1) : '0.0'}%</td>
+                      </tr>
+
+                      <tr className="bg-indigo-50/70 font-extrabold text-slate-900">
+                        <td colSpan={3} className="py-2.5 sm:py-3 px-2.5 sm:px-3.5 text-center border-b border-slate-300 border-r-2 border-r-slate-300 whitespace-nowrap">순 원가 합계 (인건비 + 외주비 + 경비)</td>
+                        <td className="num py-2.5 sm:py-3 px-2 sm:px-3 text-right border-b border-slate-300 border-r border-r-slate-200">{fmt(calc.net26)}</td>
+                        <td className="num py-2.5 sm:py-3 px-2 sm:px-3 text-right border-b border-slate-300 border-r border-r-slate-200 text-rose-700">{fmt(calc.usedNet26)}</td>
+                        <td className="py-2.5 sm:py-3 px-2 sm:px-3 text-right border-b border-slate-300 border-r-2 border-r-slate-300 text-slate-300 font-normal">-</td>
+                        <td className="num py-2.5 sm:py-3 px-2 sm:px-3 text-right border-b border-slate-300 border-r border-r-slate-200">{fmt(calc.net27)}</td>
+                        <td className="py-2.5 sm:py-3 px-2 sm:px-3 text-right border-b border-slate-300 border-r border-r-slate-200">{renderUsedNum(calc.usedNet27, 'text-rose-700 font-extrabold')}</td>
+                        <td className="py-2.5 sm:py-3 px-2 sm:px-3 text-right border-b border-slate-300 border-r-2 border-r-slate-300 text-slate-300 font-normal">-</td>
+                        <td className="num py-2.5 sm:py-3 px-2 sm:px-3 text-right border-b border-slate-300 border-r border-r-slate-200">{fmt(calc.netTot)}</td>
+                        <td className="num py-2.5 sm:py-3 px-2 sm:px-3 text-right border-b border-slate-300 border-r border-r-slate-200 text-rose-700">{fmt(calc.usedNetTot)}</td>
+                        <td className="py-2.5 sm:py-3 px-2 sm:px-3 text-right border-b border-slate-300 border-r border-r-slate-200 text-slate-300 font-normal">-</td>
+                        <td className="num py-2.5 sm:py-3 px-2 sm:px-3 text-right border-b border-slate-300 border-r border-r-slate-200 text-emerald-800">{fmt(calc.netTot - calc.usedNetTot)}</td>
+                        <td className="num py-2.5 sm:py-3 px-2 sm:px-3 text-right border-b border-slate-300">{calc.netTot > 0 ? ((calc.usedNetTot / calc.netTot) * 100).toFixed(1) : '0.0'}%</td>
+                      </tr>
+                      <tr className="bg-amber-50/70 font-extrabold text-amber-950">
+                        <td colSpan={3} className="py-2.5 sm:py-3 px-2.5 sm:px-3.5 text-center border-b border-slate-300 border-r-2 border-r-slate-300 whitespace-nowrap">부가 가치세 합계 (순원가 10%)</td>
+                        <td className="num py-2.5 sm:py-3 px-2 sm:px-3 text-right border-b border-slate-300 border-r border-r-slate-200">{fmt(calc.settleVatBudget26)}</td>
+                        <td className="py-2.5 sm:py-3 px-2 sm:px-3 text-right border-b border-slate-300 border-r border-r-slate-200 text-slate-300 font-normal">-</td>
+                        <td className="py-2.5 sm:py-3 px-2 sm:px-3 text-right border-b border-slate-300 border-r-2 border-r-slate-300">{renderVatNum(calc.usedVat26, 'text-amber-800 font-extrabold')}</td>
+                        <td className="num py-2.5 sm:py-3 px-2 sm:px-3 text-right border-b border-slate-300 border-r border-r-slate-200">{fmt(calc.settleVatBudget27)}</td>
+                        <td className="py-2.5 sm:py-3 px-2 sm:px-3 text-right border-b border-slate-300 border-r border-r-slate-200 text-slate-300 font-normal">-</td>
+                        <td className="py-2.5 sm:py-3 px-2 sm:px-3 text-right border-b border-slate-300 border-r-2 border-r-slate-300">{renderVatNum(calc.usedVat27, 'text-amber-800 font-extrabold')}</td>
+                        <td className="num py-2.5 sm:py-3 px-2 sm:px-3 text-right border-b border-slate-300 border-r border-r-slate-200">{fmt(calc.settleVatBudgetTot)}</td>
+                        <td className="py-2.5 sm:py-3 px-2 sm:px-3 text-right border-b border-slate-300 border-r border-r-slate-200 text-slate-300 font-normal">-</td>
+                        <td className="py-2.5 sm:py-3 px-2 sm:px-3 text-right border-b border-slate-300 border-r border-r-slate-200">{renderVatNum(calc.usedVatTot, 'text-amber-800 font-extrabold')}</td>
+                        <td className="num py-2.5 sm:py-3 px-2 sm:px-3 text-right border-b border-slate-300 border-r border-r-slate-200 text-emerald-800">{fmt(calc.settleVatBudgetTot - calc.usedVatTot)}</td>
+                        <td className="num py-2.5 sm:py-3 px-2 sm:px-3 text-right border-b border-slate-300">{calc.settleVatBudgetTot > 0 ? ((calc.usedVatTot / calc.settleVatBudgetTot) * 100).toFixed(1) : '0.0'}%</td>
+                      </tr>
+                      <tr className="bg-slate-900 font-extrabold text-white">
+                        <td colSpan={3} className="py-3 sm:py-3.5 px-2.5 sm:px-3.5 text-center border-r-2 border-r-slate-700 whitespace-nowrap">정산 총계 (순 원가 + 부가 가치세)</td>
+                        <td className="num py-3 sm:py-3.5 px-2 sm:px-3 text-right border-r border-r-slate-700">{fmt(calc.net26 + calc.settleVatBudget26)}</td>
+                        <td className="num py-3 sm:py-3.5 px-2 sm:px-3 text-right border-r border-r-slate-700 text-rose-300">{fmt(calc.usedNet26)}</td>
+                        <td className="num py-3 sm:py-3.5 px-2 sm:px-3 text-right border-r-2 border-r-slate-700 text-amber-300">{fmt(calc.usedVat26)}</td>
+                        <td className="num py-3 sm:py-3.5 px-2 sm:px-3 text-right border-r border-r-slate-700">{fmt(calc.net27 + calc.settleVatBudget27)}</td>
+                        <td className="num py-3 sm:py-3.5 px-2 sm:px-3 text-right border-r border-r-slate-700 text-rose-300">{fmt(calc.usedNet27)}</td>
+                        <td className="num py-3 sm:py-3.5 px-2 sm:px-3 text-right border-r-2 border-r-slate-700 text-amber-300">{fmt(calc.usedVat27)}</td>
+                        <td className="num py-3 sm:py-3.5 px-2 sm:px-3 text-right border-r border-r-slate-700">{fmt(calc.netTot + calc.settleVatBudgetTot)}</td>
+                        <td className="num py-3 sm:py-3.5 px-2 sm:px-3 text-right border-r border-r-slate-700 text-rose-300">{fmt(calc.usedNetTot)}</td>
+                        <td className="num py-3 sm:py-3.5 px-2 sm:px-3 text-right border-r border-r-slate-700 text-amber-300">{fmt(calc.usedVatTot)}</td>
+                        <td className="num py-3 sm:py-3.5 px-2 sm:px-3 text-right border-r border-r-slate-700 text-emerald-300">{fmt((calc.netTot + calc.settleVatBudgetTot) - (calc.usedNetTot + calc.usedVatTot))}</td>
+                        <td className="num py-3 sm:py-3.5 px-2 sm:px-3 text-right">{(calc.netTot + calc.settleVatBudgetTot) > 0 ? (((calc.usedNetTot + calc.usedVatTot) / (calc.netTot + calc.settleVatBudgetTot)) * 100).toFixed(1) : '0.0'}%</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {activeTab === 'history' && (
+              <div className="bg-white rounded-xl sm:rounded-2xl border border-slate-200 shadow-sm flex-1 min-h-0 flex flex-col overflow-hidden">
+                <div className="flex-none px-3 py-2.5 sm:px-5 sm:py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-white">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h2 className="text-xs sm:text-base font-extrabold text-slate-900">전체 사용 내역 <span className="num text-indigo-600 ml-0.5">{filteredTx.length}건</span></h2>
+                    {unconfirmedCount > 0 && (
+                      <button onClick={() => setOnlyUnconfirmed(v => !v)}
+                        className={`px-2 py-0.5 rounded-full text-[11px] font-extrabold transition flex items-center gap-1 border ${
+                          onlyUnconfirmed ? 'bg-yellow-300 border-yellow-500 text-slate-950' : 'bg-yellow-200/80 border-yellow-300 text-slate-900 hover:bg-yellow-200'
+                        }`}>
+                        <span>미확인 신규 {unconfirmedCount}건</span>
+                        <span className="text-[10px] underline">{onlyUnconfirmed ? '전체보기' : '만 보기'}</span>
+                      </button>
+                    )}
+                    <p className="text-[11px] sm:text-xs text-slate-500 hidden lg:block">· 노란 형광펜으로 표시된 신규 내역을 확인·수정한 뒤 [확인] 버튼을 누르면 표시가 해제됩니다.</p>
+                  </div>
+                  <div className="flex items-center gap-1.5 sm:gap-2">
+                    <button onClick={() => setActiveTab('upload')} className="px-2.5 sm:px-3 py-1.5 sm:py-2 bg-white border border-slate-300 text-slate-700 text-[11px] sm:text-xs font-bold rounded-lg hover:bg-slate-50 whitespace-nowrap">엑셀 업로드</button>
+                    <button onClick={openNewTxModal} className="px-3 sm:px-3.5 py-1.5 sm:py-2 bg-slate-900 text-white text-[11px] sm:text-xs font-bold rounded-lg hover:bg-slate-800 whitespace-nowrap shadow-sm">+ 내역 추가</button>
+                  </div>
+                </div>
+
+                <div className="flex-none px-2.5 sm:px-4 py-2 sm:py-2.5 bg-slate-50 border-b border-slate-200 flex flex-row gap-2">
+                  <input type="text" placeholder="적요, 사용처, 비고, 날짜, 연번 검색..." value={search} onChange={(e) => setSearch(e.target.value)}
+                    className="flex-1 min-w-0 px-3 py-1.5 sm:py-2 text-[16px] sm:text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500" />
+                  <select value={filterCat} onChange={(e) => setFilterCat(e.target.value)}
+                    className="w-32 sm:w-56 px-2.5 sm:px-3 py-1.5 sm:py-2 text-[16px] sm:text-sm font-medium bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-indigo-500">
+                    <option value="전체">전체 비목 보기</option>
+                    {categoryOptions.map(c => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                </div>
+
+                <div className="flex-1 min-h-0 overflow-auto">
+                  <table className="w-full text-[11px] sm:text-[13.5px] border-separate border-spacing-0 min-w-[980px] sm:min-w-[1140px]">
+                    <thead>
+                      <tr className="bg-slate-100 text-slate-700 text-[10px] sm:text-xs">
+                        <th className="sticky top-0 z-20 py-2.5 sm:py-3 px-2.5 sm:px-3 text-center font-bold bg-slate-100 border-b-2 border-slate-300 border-r border-r-slate-200 w-14 sm:w-16 whitespace-nowrap">연번</th>
+                        <th className="sticky top-0 z-20 py-2.5 sm:py-3 px-2.5 sm:px-3.5 text-center font-bold bg-slate-100 border-b-2 border-slate-300 border-r border-r-slate-200 w-24 sm:w-28 whitespace-nowrap">날짜</th>
+                        <th className="sticky top-0 z-20 py-2.5 sm:py-3 px-2.5 sm:px-3.5 text-left font-bold bg-slate-100 border-b-2 border-slate-300 border-r border-r-slate-200 whitespace-nowrap">비목</th>
+                        <th className="sticky top-0 z-20 py-2.5 sm:py-3 px-2.5 sm:px-3.5 text-left font-bold bg-slate-100 border-b-2 border-slate-300 border-r border-r-slate-200 whitespace-nowrap">적요</th>
+                        <th className="sticky top-0 z-20 py-2.5 sm:py-3 px-2.5 sm:px-3.5 text-left font-bold bg-slate-100 border-b-2 border-slate-300 border-r border-r-slate-200 whitespace-nowrap">사용처</th>
+                        <th className="sticky top-0 z-20 py-2.5 sm:py-3 px-2.5 sm:px-3.5 text-right font-bold bg-rose-50/90 text-rose-900 border-b-2 border-slate-300 border-r border-r-slate-200 whitespace-nowrap">사용금액</th>
+                        <th className="sticky top-0 z-20 py-2.5 sm:py-3 px-2.5 sm:px-3.5 text-right font-bold bg-amber-50/90 text-amber-900 border-b-2 border-slate-300 border-r border-r-slate-200 whitespace-nowrap">부가세</th>
+                        <th className="sticky top-0 z-20 py-2.5 sm:py-3 px-2 sm:px-2.5 text-center font-bold bg-amber-50/60 text-amber-950 border-b-2 border-slate-300 border-r border-r-slate-200 w-16 sm:w-20 whitespace-nowrap">부가세 포함</th>
+                        <th className="sticky top-0 z-20 py-2.5 sm:py-3 px-2.5 sm:px-3 text-center font-bold bg-slate-100 border-b-2 border-slate-300 border-r border-r-slate-200 w-20 sm:w-24 whitespace-nowrap">방법</th>
+                        <th className="sticky top-0 z-20 py-2.5 sm:py-3 px-2.5 sm:px-3.5 text-left font-bold bg-slate-100 border-b-2 border-slate-300 border-r border-r-slate-200 whitespace-nowrap">비고</th>
+                        <th className="sticky top-0 z-20 py-2.5 sm:py-3 px-2.5 sm:px-3 text-center font-bold bg-slate-100 border-b-2 border-slate-300 w-36 sm:w-40 whitespace-nowrap">관리</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredTx.map((tx, txIdx) => {
+                        const rowBg = tx.isNew ? 'new-highlight' : `${txIdx % 2 === 0 ? 'bg-white' : 'bg-slate-50/70'} hover:bg-indigo-50/40`;
+                        const spanCount = tx.visibleSplits.length;
+                        return tx.visibleSplits.map((sp, spIdx) => {
+                          const { net, vat, isIncome } = getSplitAmounts(sp);
+                          const isLastSplit = spIdx === spanCount - 1;
+                          const borderBottomClass = isLastSplit ? 'border-b border-slate-200' : 'border-b border-dashed border-slate-200';
+                          return (
+                            <tr key={sp.subId} className={`${rowBg} transition-colors`}>
+                              {spIdx === 0 && (
+                                <td rowSpan={spanCount} className="num py-2 sm:py-2.5 px-2.5 sm:px-3 text-center text-slate-600 font-bold border-b border-slate-200 border-r border-r-slate-200/80 align-middle whitespace-nowrap">
+                                  {tx.id}
+                                  {tx.isNew && <div className="text-[9.5px] text-amber-900 font-extrabold mt-0.5">NEW</div>}
+                                  {tx.splits.length > 1 && <div className="text-[9.5px] sm:text-[10px] text-indigo-600 font-bold mt-0.5">분리({tx.splits.length})</div>}
+                                </td>
+                              )}
+                              {spIdx === 0 && (
+                                <td rowSpan={spanCount} className="num py-2 sm:py-2.5 px-2.5 sm:px-3.5 text-center text-slate-600 font-medium border-b border-slate-200 border-r border-r-slate-200/80 align-middle whitespace-nowrap">{tx.date}</td>
+                              )}
+                              <td className={`py-2 sm:py-2.5 px-2.5 sm:px-3.5 border-r border-r-slate-100 whitespace-nowrap ${borderBottomClass}`}>
+                                <div className="flex items-center gap-1 sm:gap-1.5">
+                                  {spIdx > 0 && <span className="text-indigo-400 font-bold text-xs">↳</span>}
+                                  <span className={`inline-block px-2 sm:px-2.5 py-0.5 rounded-md text-[10px] sm:text-xs font-bold whitespace-nowrap ${getCategoryBadgeClass(sp.category)}`}>{sp.category}</span>
+                                </div>
                               </td>
+                              <td className={`py-2 sm:py-2.5 px-2.5 sm:px-3.5 font-semibold text-slate-900 border-r border-r-slate-100 whitespace-nowrap ${borderBottomClass}`}>{sp.desc}</td>
+                              <td className={`py-2 sm:py-2.5 px-2.5 sm:px-3.5 text-slate-600 border-r border-r-slate-100 whitespace-nowrap ${borderBottomClass}`}>{sp.vendor}</td>
+                              <td className={`num py-2 sm:py-2.5 px-2.5 sm:px-3.5 text-right font-extrabold border-r border-r-slate-100 whitespace-nowrap ${borderBottomClass} ${isIncome ? 'text-blue-600' : net < 0 ? 'text-emerald-600' : 'text-slate-900'}`}>
+                                {isIncome ? `(+) ${fmt(net)}` : net < 0 ? `(+) ${fmt(Math.abs(net))}` : fmt(net)}
+                              </td>
+                              <td className={`num py-2 sm:py-2.5 px-2.5 sm:px-3.5 text-right font-bold border-r border-r-slate-100 whitespace-nowrap ${borderBottomClass} ${vat !== 0 ? (tx.isNew ? 'text-amber-900' : 'text-amber-700 bg-amber-50/40') : 'text-slate-400 font-normal'}`}>
+                                {isIncome ? '-' : vat < 0 ? `(+) ${fmt(Math.abs(vat))}` : vat > 0 ? fmt(vat) : '-'}
+                              </td>
+                              <td className={`py-2 sm:py-2.5 px-2 sm:px-2.5 text-center border-r border-r-slate-100 whitespace-nowrap ${borderBottomClass}`}>
+                                {!isIncome ? (
+                                  <input type="checkbox" checked={Boolean(sp.vatIncluded)} onChange={() => toggleSplitVat(tx.id, sp.subId)}
+                                    className="w-4 h-4 sm:w-[18px] sm:h-[18px] accent-slate-900 rounded cursor-pointer align-middle" title="체크 시 부가세(10%) 자동 분리" />
+                                ) : <span className="text-slate-400">-</span>}
+                              </td>
+                              <td className={`py-2 sm:py-2.5 px-2.5 sm:px-3 text-center border-r border-r-slate-100 whitespace-nowrap ${borderBottomClass}`}>
+                                {sp.method && (
+                                  <span className={`inline-block px-2 sm:px-2.5 py-0.5 rounded-md text-[10px] sm:text-xs font-semibold whitespace-nowrap ${
+                                    sp.method === '계좌이체' ? 'bg-white/85 text-slate-700 ring-1 ring-inset ring-slate-300/80' : 'bg-amber-50/85 text-stone-700 ring-1 ring-inset ring-stone-300/80'
+                                  }`}>{sp.method}</span>
+                                )}
+                              </td>
+                              <td className={`py-2 sm:py-2.5 px-2.5 sm:px-3.5 text-slate-600 text-[10.5px] sm:text-xs border-r border-r-slate-100 whitespace-nowrap ${borderBottomClass}`}>{sp.note}</td>
+                              {spIdx === 0 && (
+                                <td rowSpan={spanCount} className="py-2 sm:py-2.5 px-2.5 sm:px-3 text-center border-b border-slate-200 align-middle whitespace-nowrap">
+                                  <div className="inline-flex items-center justify-center gap-1 sm:gap-1.5">
+                                    {tx.isNew && (
+                                      <button onClick={() => confirmTransaction(tx.id)} className="px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md bg-amber-400 hover:bg-amber-500 text-slate-950 text-[10px] sm:text-xs font-extrabold shadow-sm transition">확인</button>
+                                    )}
+                                    <button onClick={() => openEditTxModal(tx)} className="px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md bg-white/90 border border-slate-200 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 text-[10px] sm:text-xs font-bold transition">수정</button>
+                                    <button onClick={() => setConfirmModal({
+                                      open: true,
+                                      message: `연번 ${tx.id}번 내역을 삭제하시겠습니까?`,
+                                      onConfirm: () => {
+                                        commitChanges(budgetItems, transactions.filter(x => x.id !== tx.id));
+                                        showToast('내역이 삭제되었습니다.');
+                                        setConfirmModal({ open: false, message: '', onConfirm: null });
+                                      }
+                                    })} className="px-2 py-0.5 sm:py-1 rounded-md bg-white/90 border border-slate-200 hover:bg-rose-50 hover:border-rose-200 text-slate-500 hover:text-rose-600 text-[10px] sm:text-xs font-semibold transition">삭제</button>
+                                  </div>
+                                </td>
+                              )}
+                            </tr>
+                          );
+                        });
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {activeTab === 'upload' && (
+              <div className="bg-white rounded-xl sm:rounded-2xl border border-slate-200 shadow-sm flex-1 min-h-0 overflow-auto p-4 sm:p-8 flex items-center justify-center">
+                <div className="max-w-lg w-full space-y-5">
+                  <div className="text-center p-5 sm:p-6 rounded-2xl border border-slate-200 bg-slate-50/50">
+                    <div className="w-11 h-11 rounded-2xl bg-slate-900 text-white flex items-center justify-center mx-auto mb-3 text-xl">📄</div>
+                    <h2 className="text-base sm:text-lg font-extrabold text-slate-900">통장 거래내역 엑셀 연동</h2>
+                    <p className="text-xs sm:text-sm text-slate-500 mt-1.5 leading-relaxed">
+                      통장 거래내역 엑셀 파일(.xlsx, .xls)을 업로드하면<br />
+                      신규 내역이 <span className="new-highlight px-1.5 py-0.5 rounded font-semibold text-slate-900">노란 형광펜</span>으로 표시되며 PC·아이폰에 실시간 반영됩니다.
+                    </p>
+                    <label className="mt-4 inline-block px-6 py-2.5 bg-slate-900 text-white text-xs sm:text-sm font-bold rounded-xl cursor-pointer hover:bg-slate-800 transition shadow-sm">
+                      엑셀 파일 선택하기
+                      <input type="file" accept=".xlsx,.xls,.csv" onChange={handleFileUpload} className="hidden" />
+                    </label>
+                  </div>
+
+                  <div className="p-4 sm:p-5 rounded-2xl border border-indigo-200 bg-indigo-50/40 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs sm:text-sm font-extrabold text-indigo-950">Firebase 실시간 연동 관리</span>
+                      {renderSyncBadge()}
+                    </div>
+                    {isFirebaseConfigured && (
+                      <div className="bg-white/90 rounded-xl p-3 border border-indigo-100 text-[11px] sm:text-xs space-y-1 text-slate-700">
+                        <div className="flex justify-between"><span className="text-slate-500">연결 프로젝트 ID:</span><span className="font-bold text-slate-900">{firebaseConfig.projectId}</span></div>
+                        <div className="flex justify-between"><span className="text-slate-500">현재 화면 내역 수:</span><span className="num font-bold text-indigo-700">{transactions.length}건</span></div>
+                        <div className="flex justify-between"><span className="text-slate-500">Firebase 서버 저장 내역 수:</span><span className="num font-extrabold text-emerald-700">{serverTxCount === null ? '확인 중...' : `${serverTxCount}건`}</span></div>
+                        {lastSyncedAt && <div className="flex justify-between"><span className="text-slate-500">최근 동기화 시각:</span><span className="num text-slate-600">{lastSyncedAt}</span></div>}
+                      </div>
+                    )}
+                    {syncStatus === 'unconfigured' && (
+                      <p className="text-[11px] sm:text-xs text-slate-600 leading-relaxed">깃허브 <code className="px-1 py-0.5 bg-white rounded border">index.html</code> 상단의 <code className="px-1 py-0.5 bg-white rounded border">firebaseConfig</code>에 새 프로젝트 설정값을 붙여넣으면 PC와 아이폰이 자동으로 실시간 연동됩니다.</p>
+                    )}
+                    {syncStatus === 'error' && (
+                      <p className="text-[11px] sm:text-xs text-rose-700 bg-rose-50 border border-rose-200 p-2.5 rounded-xl leading-relaxed">{syncErrorMsg}</p>
+                    )}
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      {firestoreDb && (
+                        <>
+                          <button onClick={() => pullFromFirebaseServer(false)} className="px-3.5 py-2 bg-emerald-600 text-white text-xs font-bold rounded-xl hover:bg-emerald-700 transition shadow-sm">↓ 서버에서 최신 데이터 불러오기</button>
+                          <button onClick={() => pushToFirebase(budgetItems, transactions, false)} className="px-3.5 py-2 bg-indigo-600 text-white text-xs font-bold rounded-xl hover:bg-indigo-700 transition shadow-sm">↑ 지금 화면 데이터 Firebase에 저장</button>
+                        </>
+                      )}
+                      <button onClick={handleExportData} className="px-3.5 py-2 bg-white border border-slate-300 text-slate-700 text-xs font-bold rounded-xl hover:bg-slate-50 transition">↓ JSON 백업 저장</button>
+                      <label className="px-3.5 py-2 bg-white border border-slate-300 text-slate-700 text-xs font-bold rounded-xl cursor-pointer hover:bg-slate-50 transition">
+                        ↑ JSON 백업 복원
+                        <input type="file" accept=".json" onChange={handleImportData} className="hidden" />
+                      </label>
+                      <button onClick={handleRestoreLocalPreFb} className="px-3 py-2 bg-white border border-amber-200 text-amber-800 text-[11px] font-bold rounded-xl hover:bg-amber-50 transition">↺ 연동 전 로컬 백업 복원</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </main>
+
+          {txModal.open && txModal.form && (
+            <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-3 sm:p-4">
+              <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[90dvh] flex flex-col shadow-2xl overflow-hidden border border-slate-200">
+                <div className="flex-none px-5 py-4 border-b border-slate-200">
+                  <h3 className="text-base font-extrabold text-slate-900">{txModal.form.isNew ? '새 사용내역 추가' : `연번 ${txModal.form.id}번 사용내역 수정 · 비목 분리`}</h3>
+                  {!txModal.form.isNew && <p className="text-xs text-slate-500 mt-0.5">이체수수료 등 다른 비목으로 나눌 금액을 아래 [+ 같은 연번 내 비목 분리 추가]로 입력하면 같은 연번 아래 칸에 분리 표시됩니다.</p>}
+                </div>
+                <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-4 text-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-100 p-3 rounded-xl border border-slate-200">
+                    <div className="flex items-center gap-2">
+                      <label className="text-xs font-bold text-slate-700">거래 날짜</label>
+                      <input type="date" value={txModal.form.date} onChange={e => setTxModal(prev => ({ ...prev, form: { ...prev.form, date: e.target.value } }))}
+                        className="px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-[16px] sm:text-sm font-medium" />
+                    </div>
+                    <div className="text-xs sm:text-sm font-semibold text-slate-800">
+                      연번 총 합계금액: <span className="num text-blue-700 font-extrabold">{fmt(txModal.form.splits.reduce((s, sp) => s + (Number(sp.totalAmount) || 0), 0))}원</span>
+                    </div>
+                  </div>
+                  {!txModal.form.isNew && txModal.form.splits.length > 1 && (
+                    <label className="flex items-center gap-2 text-xs text-slate-600 cursor-pointer">
+                      <input type="checkbox" checked={txModal.form.autoDeduct} onChange={e => setTxModal(prev => ({ ...prev, form: { ...prev.form, autoDeduct: e.target.checked } }))} className="w-4 h-4 accent-slate-900 rounded" />
+                      분리 항목 금액 입력 시 1번 기본 내역 금액(원 거래 총액 <span className="num font-semibold">{fmt(txModal.form.originalGrossTotal)}원</span> 기준)에서 자동 차감
+                    </label>
+                  )}
+                  {txModal.form.splits.map((sp, idx) => {
+                    const { net, vat, isIncome } = getSplitAmounts(sp);
+                    return (
+                      <div key={sp.subId} className="p-4 rounded-xl border border-slate-300 bg-slate-50/70 space-y-3">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold px-2.5 py-1 rounded-md bg-slate-900 text-white">{idx === 0 ? '기본 내역 #1' : `↳ 분리 내역 #${idx + 1}`}</span>
+                          {txModal.form.splits.length > 1 && <button type="button" onClick={() => removeModalSplit(idx)} className="text-xs font-bold text-rose-600 hover:underline">분리 항목 삭제</button>}
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <div>
+                            <label className="block text-xs font-medium text-slate-500 mb-1">비목</label>
+                            <select value={sp.category} onChange={e => updateModalSplit(idx, item => ({ ...item, category: e.target.value }))} className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-[16px] sm:text-sm font-medium">
+                              {categoryOptions.map(c => <option key={c} value={c}>{c}</option>)}
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block text-xs font-medium text-slate-500 mb-1">방법</label>
+                            <select value={sp.method} onChange={e => updateModalSplit(idx, item => ({ ...item, method: e.target.value }))} className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-[16px] sm:text-sm font-medium">
+                              <option value="계좌이체">계좌이체</option>
+                              <option value="체크카드">체크카드</option>
+                              <option value="">기타/없음</option>
+                            </select>
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <div>
+                            <label className="block text-xs font-medium text-slate-500 mb-1">적요</label>
+                            <input type="text" value={sp.desc} onChange={e => updateModalSplit(idx, item => ({ ...item, desc: e.target.value }))} placeholder={idx > 0 ? '예: 이체 수수료' : '예: 용역비 2608'} className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-[16px] sm:text-sm" />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-medium text-slate-500 mb-1">사용처</label>
+                            <input type="text" value={sp.vendor} onChange={e => updateModalSplit(idx, item => ({ ...item, vendor: e.target.value }))} placeholder="예: 박영민 / 은행" className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-[16px] sm:text-sm" />
+                          </div>
+                        </div>
+                        <div className="p-3 bg-white rounded-xl border border-slate-200 space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex-1 min-w-[180px]">
+                              <label className="block text-xs font-bold text-slate-700 mb-1">합계금액 (실제 입출금액, 결제 취소는 - 입력)</label>
+                              <input type="number" value={sp.totalAmount} onChange={e => {
+                                const val = e.target.value;
+                                updateModalSplit(idx, item => ({ ...item, totalAmount: val === '' ? '' : Number(val), customVat: null }));
+                              }} placeholder="예: 300" className="num w-full px-3 py-1.5 border border-slate-300 rounded-lg text-[16px] sm:text-sm font-bold" />
+                            </div>
+                            {!isIncome && (
+                              <label className="flex items-center gap-2 pt-2 sm:pt-4 text-xs font-bold text-amber-900 cursor-pointer select-none">
+                                <input type="checkbox" checked={Boolean(sp.vatIncluded)} onChange={e => {
+                                  const checked = e.target.checked;
+                                  updateModalSplit(idx, item => ({ ...item, vatIncluded: checked, customVat: null }));
+                                }} className="w-4 h-4 accent-slate-900 rounded" />
+                                부가세 포함 (10% 분리)
+                              </label>
                             )}
-                            <td onClick={() => setBudgetModal({ open: true, data: row })} className={`py-1.5 sm:py-2 px-2.5 sm:px-3.5 border-r border-r-slate-100 font-bold text-slate-800 cursor-pointer hover:text-indigo-600 whitespace-nowrap ${bBorder}`}> {row.item} </td> <td className={`py-1.5 sm:py-2 px-2.5 sm:px-3.5 border-r-2 border-r-slate-300 text-slate-500 whitespace-nowrap ${bBorder}`}>
-                              {row.detail}
-                            </td>
-                            <td className={`py-1.5 sm:py-2 px-2 sm:px-3 text-right border-r border-r-slate-100 whitespace-nowrap ${bBorder}`}>
-                              {renderBudgetNum(row.b2026)}
-                            </td>
-                            {idx === 0 && (
-                              <>
-                                <td rowSpan={calc.labor.rows.length} className="py-1.5 sm:py-2 px-2 sm:px-3 text-right border-b border-slate-300 border-r border-r-slate-100 align-middle whitespace-nowrap bg-white">
-                                  {renderUsedNum(calc.labor26.net)}
-                                  <div className="text-[9.5px] sm:text-[10px] text-slate-400 font-medium mt-0.5">통합 정산</div>
-                                </td>
-                                <td rowSpan={calc.labor.rows.length} className="py-1.5 sm:py-2 px-2 sm:px-3 text-right border-b border-slate-300 border-r-2 border-r-slate-300 align-middle whitespace-nowrap bg-white">
-                                  {renderVatNum(calc.labor26.vat)}
-                                </td>
-                              </>
-                            )}
-                            <td className={`py-1.5 sm:py-2 px-2 sm:px-3 text-right border-r border-r-slate-100 whitespace-nowrap ${bBorder}`}>
-                              {renderBudgetNum(row.b2027)}
-                            </td>
-                            {idx === 0 && (
-                              <>
-                                <td rowSpan={calc.labor.rows.length} className="py-1.5 sm:py-2 px-2 sm:px-3 text-right border-b border-slate-300 border-r border-r-slate-100 align-middle whitespace-nowrap bg-white">
-                                  {renderUsedNum(calc.labor27.net)}
-                                </td>
-                                <td rowSpan={calc.labor.rows.length} className="py-1.5 sm:py-2 px-2 sm:px-3 text-right border-b border-slate-300 border-r-2 border-r-slate-300 align-middle whitespace-nowrap bg-white">
-                                  {renderVatNum(calc.labor27.vat)}
-                                </td>
-                              </>
-                            )}
-                            <td className={`py-1.5 sm:py-2 px-2 sm:px-3 text-right border-r border-r-slate-100
+                          </div>
+                          {!isIncome && (
+                            <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-slate-100">
+                              <div>
+                                <label className="block text-[11px] text-rose-700 font-bold mb-1">사용금액 (부가세 제외)</label>
+                                <input type="number" value={sp.totalAmount === '' ? '' : net} onChange={e => {
+                                  const newNet = Number(e.target.value) || 0, curVat = sp.vatIncluded ? vat : 0;
+                                  updateModalSplit(idx, item => ({ ...item, totalAmount: newNet + curVat, customVat: item.vatIncluded ? curVat : null }));
+                                }} className="num w-full px-3 py-1.5 bg-rose-50/50 border border-rose-200 rounded-lg text-[16px] sm:text-sm font-bold text-rose-800" />
+                              </div>
+                              <div>
+                                <label className="block text-[11px] text-amber-800 font-bold mb-1">부가세 (직접 수정 가능)</label>
+                                <input type="number" value={sp.vatIncluded ? vat : 0} onChange={e => {
+                                  const newVat = Number(e.target.value) || 0;
+                                  updateModalSplit(idx, item => {
+                                    const baseTot = Number(item.totalAmount) || 0;
+                                    return { ...item, totalAmount: baseTot !== 0 ? baseTot : net + newVat, vatIncluded: newVat !== 0, customVat: newVat !== 0 ? newVat : null };
+                                  });
+                                }} className="num w-full px-3 py-1.5 bg-amber-50/60 border border-amber-200 rounded-lg text-[16px] sm:text-sm font-bold text-amber-900" />
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                        <div>
+                          <label className="block text-xs font-medium text-slate-500 mb-1">비고</label>
+                          <input type="text" value={sp.note} onChange={e => updateModalSplit(idx, item => ({ ...item, note: e.target.value }))} placeholder="비고 메모 입력" className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-[16px] sm:text-sm" />
+                        </div>
+                      </div>
+                    );
+                  })}
+                  <button type="button" onClick={addModalSplit} className="w-full py-2.5 border-2 border-dashed border-slate-300 rounded-xl text-xs sm:text-sm font-bold text-slate-700 hover:border-slate-500 hover:bg-slate-50 transition">+ 같은 연번 내 비목 분리 추가 (이체수수료 등 다른 비목으로 나누기)</button>
+                </div>
+                <div className="flex-none px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap justify-end gap-2 safe-bottom">
+                  <button onClick={() => setTxModal({ open: false, form: null })} className="px-4 py-2 text-xs font-bold text-slate-600 bg-white border border-slate-300 rounded-lg hover:bg-slate-100">취소</button>
+                  {txModal.form.unconfirmed && (
+                    <button onClick={() => saveTxModal(true)} className="px-4 py-2 text-xs font-extrabold text-slate-950 bg-amber-400 rounded-lg hover:bg-amber-500">저장 및 확인 완료</button>
+                  )}
+                  <button onClick={() => saveTxModal(false)} className="px-5 py-2 text-xs font-bold text-white bg-slate-900 rounded-lg hover:bg-slate-800">저장하기</button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {budgetModal.open && budgetModal.data && (
+            <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4">
+              <div className="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl border border-slate-200">
+                <h3 className="text-base font-extrabold text-slate-900 mb-4">{budgetModal.data.id ? '예산계획 항목 수정' : '새 예산계획 항목 추가'}</h3>
+                <div className="space-y-3 text-sm">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-500 mb-1">구분</label>
+                    <select value={budgetModal.data.category} onChange={e => setBudgetModal({ ...budgetModal, data: { ...budgetModal.data, category: e.target.value } })} className="w-full px-3 py-2 border border-slate-300 rounded-lg text-[16px] sm:text-sm font-medium">
+                      <option value="인건비">인건비</option>
+                      <option value="외주비">외주비</option>
+                      <option value="경비">경비</option>
+                    </select>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-500 mb-1">비목명</label>
+                      <input type="text" value={budgetModal.data.item} onChange={e => setBudgetModal({ ...budgetModal, data: { ...budgetModal.data, item: e.target.value } })} placeholder="예: 유지 관리비" className="w-full px-3 py-2 border border-slate-300 rounded-lg text-[16px] sm:text-sm" />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-500 mb-1">세부 내용</label>
+                      <input type="text" value={budgetModal.data.detail} onChange={e => setBudgetModal({ ...budgetModal, data: { ...budgetModal.data, detail: e.target.value } })} placeholder="예: 공간 운영비용" className="w-full px-3 py-2 border border-slate-300 rounded-lg text-[16px] sm:text-sm" />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-500 mb-1">2026년 예산 (원)</label>
+                      <input type="number" value={budgetModal.data.b2026} onChange={e => setBudgetModal({ ...budgetModal, data: { ...budgetModal.data, b2026: e.target.value } })} className="num w-full px-3 py-2 border border-slate-300 rounded-lg text-[16px] sm:text-sm font-semibold" />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-500 mb-1">2027년 예산 (원)</label>
+                      <input type="number" value={budgetModal.data.b2027} onChange={e => setBudgetModal({ ...budgetModal, data: { ...budgetModal.data, b2027: e.target.value } })} className="num w-full px-3 py-2 border border-slate-300 rounded-lg text-[16px] sm:text-sm font-semibold" />
+                    </div>
+                  </div>
+                </div>
+                <div className="flex justify-end gap-2 mt-5">
+                  <button onClick={() => setBudgetModal({ open: false, data: null })} className="px-4 py-2 text-xs font-bold text-slate-600 bg-slate-100 rounded-lg hover:bg-slate-200">취소</button>
+                  <button onClick={() => saveBudget(budgetModal.data)} className="px-5 py-2 text-xs font-bold text-white bg-slate-900 rounded-lg hover:bg-slate-800">저장</button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {confirmModal.open && (
+            <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4">
+              <div className="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-slate-200 text-center">
+                <p className="text-sm text-slate-700 mb-5 leading-relaxed font-medium">{confirmModal.message}</p>
+                <div className="flex justify-center gap-2">
+                  <button onClick={() => setConfirmModal({ open: false, message: '', onConfirm: null })} className="px-4 py-2 text-xs font-bold text-slate-600 bg-slate-100 rounded-lg hover:bg-slate-200">취소</button>
+                  <button onClick={confirmModal.onConfirm} className="px-4 py-2 text-xs font-bold text-white bg-rose-600 rounded-lg hover:bg-rose-700">확인</button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {toast && (
+            <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white text-xs sm:text-sm font-semibold px-4 py-2.5 rounded-xl shadow-lg whitespace-nowrap">{toast}</div>
+          )}
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+  </script>
+</body>
+</html>
